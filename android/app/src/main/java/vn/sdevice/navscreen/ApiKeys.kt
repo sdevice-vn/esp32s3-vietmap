@@ -16,4 +16,10 @@ object ApiKeys {
     fun save(ctx: Context, apiKey: String, tileKey: String) {
         prefs(ctx).edit().putString("api_key", apiKey.trim()).putString("tile_key", tileKey.trim()).apply()
     }
+
+    fun manualSpeedLimit(ctx: Context): Int = prefs(ctx).getInt("manual_speed_limit", 50).coerceIn(0, 160)
+
+    fun saveManualSpeedLimit(ctx: Context, limit: Int) {
+        prefs(ctx).edit().putInt("manual_speed_limit", limit.coerceIn(0, 160)).apply()
+    }
 }

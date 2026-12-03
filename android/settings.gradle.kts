@@ -6,7 +6,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // Bật dòng dưới khi tích hợp VietMap SDK (xem README.md)
+        // VietMap Android SDK is distributed through JitPack.
         maven("https://jitpack.io")
     }
 }

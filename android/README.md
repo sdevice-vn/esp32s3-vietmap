@@ -1,41 +1,56 @@
-# NavScreen (Android)
+# NavScreen Android
 
-Gửi chỉ đường + tốc độ + cảnh báo camera sang màn hình NavScreen (ESP32-S3 4inch) qua BLE.
-Giao thức: xem `firmware/main/ble_nav.h` (service `5c1a0001-…`, ghi vào `5c1a0002-…`, mỗi gói là 1 dòng JSON kết thúc `\n`).
+Ứng dụng Android dùng điện thoại làm bộ điều khiển dẫn đường và gửi dữ liệu sang màn hình ESP32-S3 NavScreen qua Bluetooth LE.
 
-## Build APK bằng GitHub (không cần cài Android Studio)
-1. Đẩy cả repo này lên GitHub (nhánh `main`).
-2. Vào tab **Actions** > workflow **Build Android APK** > chạy xong thì tải file **NavScreen-apk** (có `NavScreen.apk`) ở cuối trang.
-   Có thể bấm **Run workflow** để chạy tay.
-3. Muốn có link tải cố định: tạo tag, ví dụ `git tag v0.1.0 && git push origin v0.1.0`, APK sẽ nằm trong **Releases**.
-4. Cài APK lên điện thoại (cho phép cài từ nguồn không xác định). Đây là bản debug nên Play Protect có thể cảnh báo, bỏ qua được.
+## Chức năng hiện có trong mã nguồn
 
-## Chạy thử (không cần VietMap)
-1. Bật Bluetooth, mở app, bấm **Bắt đầu**, cấp quyền Vị trí + Thiết bị lân cận.
-2. Khi hiện "Đã kết nối màn hình", bật **Chế độ mô phỏng** để thấy các kiểu rẽ, vòng xuyến, quá tốc độ (nền đỏ + bíp) và camera trên màn hình.
-3. Tắt mô phỏng: tốc độ lấy từ GPS điện thoại, giới hạn lấy theo nút −/+ (đặt tay).
+- Màn hình chính theo dõi trạng thái BLE, tốc độ, giới hạn tốc độ và trạng thái dữ liệu gửi sang màn hình.
+- Tự quét và kết nối thiết bị BLE tên `NavScreen`; tự kết nối lại khi mất liên lạc.
+- Dịch vụ chạy nền giữ GPS/BLE và gửi gói JSON theo giao thức firmware.
+- Màn hình bản đồ VietMap: định vị GPS, tìm kiếm địa chỉ/POI bằng Autocomplete v4, chọn đích bằng tìm kiếm hoặc nhấn giữ bản đồ, xem tuyến trước khi chạy.
+- Dẫn đường từng bước bằng Navigation SDK: khoảng cách đến thao tác tiếp theo, hướng rẽ, hướng dẫn bằng giọng nói tiếng Việt, theo dõi vị trí và tìm lại tuyến khi đi lệch.
+- Giới hạn tốc độ thủ công được lưu trên điện thoại; chế độ mô phỏng để kiểm thử rẽ, vòng xuyến, quá tốc độ và camera giả lập.
 
-## Nhập khoá VietMap
-Mở app, nhập **API key** và **Tile key** trong thẻ "Khoá VietMap", bấm **Lưu**. Khoá nằm trên điện thoại, không đưa vào repo. Đọc lại bằng `ApiKeys.apiKey(ctx)` và `ApiKeys.tileKey(ctx)`.
+## Thiết lập API VietMap
 
-## Nối VietMap SDK (cần API key của VietMap)
-1. `settings.gradle.kts`: bỏ comment `maven("https://jitpack.io")`. `app/build.gradle.kts`: bỏ comment các dòng `com.github.vietmap-company:*`. `AndroidManifest.xml`: bỏ comment service `NavigationService`.
-2. Dựng màn hình dẫn đường bằng `NavigationView` của VietMap theo tài liệu https://maps.vietmap.vn/docs/sdk-mobile/sdk-android/navigation (Activity này dùng chung app, không phải app VietMap có sẵn trên điện thoại).
-3. Trong listener tiến trình (SDK dựa trên Mapbox Navigation 0.x nên có `ProgressChangeListener` / `BannerInstructionsListener`; tên gói và hàm chính xác bạn dùng autocomplete để kiểm tra), gọi:
+Mở **Cài đặt** trong app và nhập hai key:
 
-```kotlin
-// ví dụ minh hoạ, CHƯA kiểm chứng với bản VietMap cụ thể
-override fun onProgressChange(location: Location, routeProgress: RouteProgress) {
-    val leg = routeProgress.currentLegProgress()
-    val next = leg.upComingStep()                       // bước kế tiếp (nếu có)
-    VietMapBridge.onTurn(
-        distanceM = leg.currentStepProgress().distanceRemaining(),
-        street = next?.name() ?: leg.currentStep().name(),
-        type = next?.maneuver()?.type(),
-        modifier = next?.maneuver()?.modifier(),
-    )
-}
-// khi hết/huỷ lộ trình: VietMapBridge.onNavigationEnded()
-```
-4. Giới hạn tốc độ và camera phạt nguội: nếu API VietMap (hoặc dữ liệu riêng của bạn) có, gọi `VietMapBridge.onSpeedLimit(kmh)` và `VietMapBridge.onCamera(mét)`.
-5. `NavService` (đã có) giữ BLE và GPS khi tắt màn hình hoặc chuyển sang app khác.
+1. **Services API key**: sử dụng cho tìm kiếm địa điểm, Place API và tính tuyến đường.
+2. **Tile key**: sử dụng để tải nền bản đồ.
+
+Hai key được lưu trong SharedPreferences của ứng dụng trên thiết bị, không ghi vào mã nguồn. Đây là cách cấu hình cho bản thử nghiệm; khi phát hành thương mại nên giới hạn key theo ứng dụng/quota hoặc chuyển các lệnh cần bí mật sang backend. Key được nhúng trong ứng dụng Android vẫn có thể bị trích xuất.
+
+## Build APK bằng GitHub Actions
+
+1. Đẩy repo lên GitHub.
+2. Mở **Actions → Build Android APK → Run workflow**.
+3. Tải artifact **NavScreen-apk**, bên trong có `NavScreen.apk`.
+4. Cài APK trên điện thoại Android, bật Bluetooth và cấp quyền Vị trí + Thiết bị lân cận.
+
+Đẩy tag `v0.2.0` (hoặc tag version mới) để workflow đính APK debug vào GitHub Release.
+
+## Dùng thử
+
+1. Nạp firmware NavScreen tương ứng lên ESP32-S3 và bật Bluetooth.
+2. Cài/mở app, bấm **Kết nối**. Ứng dụng sẽ quét thiết bị có tên `NavScreen`.
+3. Bật **Chế độ thử nghiệm** để kiểm tra các loại chỉ dẫn, tốc độ, quá tốc độ và cảnh báo camera giả lập mà không cần VietMap.
+4. Để dẫn đường thực, nhập Services API key và Tile key, mở **Bản đồ & dẫn đường**, tìm điểm đến, chọn tuyến và bấm **Bắt đầu dẫn đường**.
+5. Có thể nhấn giữ một vị trí trên bản đồ để chọn trực tiếp điểm đến.
+
+## Giao thức ESP32
+
+- BLE service UUID: `5c1a0001-6d8f-4b6e-9a3c-7f2d1e0b4a10`
+- BLE characteristic UUID: `5c1a0002-6d8f-4b6e-9a3c-7f2d1e0b4a10`
+- Gói JSON UTF-8 kết thúc bằng `\n`, gồm `t,d,s,v,l,c,a`. Chi tiết mã hướng rẽ và giới hạn độ dài chuỗi xem `firmware/main/ble_nav.h` và `Models.kt`.
+
+## Những phần chưa nên xem là hoàn thiện
+
+- **Cảnh báo camera/biển báo tự động và giới hạn tốc độ tự động:** chưa được nối vào VietMap Tracking/Speed Alert service trong bản này. Trường camera đang có thể kiểm tra qua chế độ mô phỏng; giới hạn tốc độ khi chạy thật dùng giá trị người dùng đặt thủ công. VietMap Navigation SDK cung cấp dẫn đường, còn Speed Alert của VietMap là một dịch vụ/credential riêng.
+- **Chưa kiểm chứng trên thiết bị thật:** cần thử GPS, BLE liên tục khi màn hình tắt, quyền chạy nền, giọng nói tiếng Việt, độ ổn định khi mất mạng và hành vi khi gọi đến nơi.
+- **Build APK chưa được xác nhận trong môi trường chỉnh sửa:** máy tạo mã không truy cập được `services.gradle.org` để tải Gradle 8.9. GitHub Actions là bước build xác nhận đầu tiên; nếu workflow trả lỗi cần dùng log để xử lý tiếp.
+
+## Tài liệu VietMap
+
+- Android Navigation SDK: https://maps.vietmap.vn/docs/sdk-mobile/sdk-android/navigation/
+- Autocomplete v4: https://maps.vietmap.vn/docs/map-api/autocomplete-version/autocomplete-v4/
+- Place v4: https://maps.vietmap.vn/docs/map-api/place-v4/

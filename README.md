@@ -1,24 +1,25 @@
 # NavScreen
 
-Màn hình chỉ đường + cảnh báo tốc độ cho xe, gồm 2 phần trong một repo:
+Ứng dụng dẫn đường trên điện thoại Android kết nối màn hình ESP32-S3 NavScreen qua Bluetooth LE. Điện thoại đảm nhiệm GPS, bản đồ VietMap, chọn điểm đến và tính lộ trình; ESP32 nhận gói JSON nhỏ để hiển thị mũi tên rẽ, khoảng cách, tốc độ và cảnh báo.
 
 | Thư mục | Nội dung |
 |---|---|
-| `firmware/` | Firmware ESP32-S3 (board ES3C40P 4.0"), ESP-IDF 5.5 + LVGL + NimBLE. Xem `firmware/README.md` |
-| `android/` | App Android (Kotlin/Compose): GPS, BLE, chế độ mô phỏng, cầu nối VietMap. Xem `android/README.md` |
-| `.github/workflows/android.yml` | GitHub Actions build APK |
+| `firmware/` | Firmware ESP32-S3 + LVGL + NimBLE. Xem `firmware/README.md`. |
+| `android/` | App Android Kotlin/Compose, BLE, GPS, mô phỏng, VietMap map/navigation. Xem `android/README.md`. |
+| `.github/workflows/android.yml` | GitHub Actions build APK debug. |
 
-![Giao diện](docs/preview.png)
-*Ảnh trên là ảnh render thử trên máy tính từ chính mã giao diện của firmware (kiểu rẽ, vòng xuyến, quay đầu, đến nơi, quá tốc độ + camera).*
+## Cách chạy
 
-## Bắt đầu nhanh
-1. **Firmware:** `cd firmware && idf.py set-target esp32s3 && idf.py build flash monitor` (hoặc nạp `firmware/prebuilt/navscreen_full.bin` tại 0x0).
-2. **App:** đẩy repo lên GitHub, vào **Actions > Build Android APK**, tải artifact `NavScreen-apk`, cài lên điện thoại.
-3. Mở app, bấm **Bắt đầu**, bật **Chế độ mô phỏng** để xem màn hình chạy.
+1. Nạp firmware tương ứng vào ESP32-S3.
+2. Đẩy repo lên GitHub, vào **Actions → Build Android APK**, tải artifact `NavScreen-apk`.
+3. Cài APK, bật Bluetooth và cấp quyền vị trí + thiết bị lân cận.
+4. Bấm Kết nối để app tìm màn hình `NavScreen`.
+5. Chạy mô phỏng để thử giao thức, hoặc nhập Services API key + Tile key VietMap rồi mở Bản đồ & dẫn đường.
 
-## Tình trạng kiểm tra
-- Firmware: build thành công với ESP-IDF 5.5.1, không cảnh báo; giao diện đã render thử trên máy tính. **Chưa chạy trên board thật**: cần kiểm tra chiều cảm ứng, màu, tiếng bíp, BLE.
-- App Android: **chưa được build** trước khi giao (máy tạo mã không có Android SDK). Lần chạy GitHub Actions đầu tiên sẽ là lần build đầu; nếu lỗi, gửi log để sửa.
-- VietMap SDK: chưa tích hợp (cần API key); cầu nối `VietMapBridge` sẵn để nối vào.
+## Phạm vi hiện tại
 
-Thành phần bên thứ ba: xem `THIRD_PARTY.md`.
+Đã có khung app Android hoàn chỉnh cho kết nối BLE, màn hình chính, GPS, tìm địa điểm, xem tuyến, dẫn đường từng bước, giọng nói và định tuyến lại khi đi lệch. Chế độ mô phỏng hỗ trợ kiểm tra trường camera và quá tốc độ.
+
+Cảnh báo camera/biển báo và giới hạn tốc độ tự động từ VietMap Traffic/Speed Alert chưa được bật; đây là dịch vụ cần thông tin xác thực riêng. Khi dẫn đường thật, tốc độ GPS được gửi sang ESP32 và giới hạn tốc độ hiện dùng giá trị thủ công. Cần build bằng GitHub Actions và thử nghiệm trên điện thoại/ESP32 thật trước khi phát hành.
+
+Xem `android/README.md` để biết cách nhập key, build APK và các giới hạn kỹ thuật hiện tại. Thành phần bên thứ ba: `THIRD_PARTY.md`.
