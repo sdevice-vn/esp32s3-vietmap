@@ -35,13 +35,14 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // VIETMAP Android Maps + turn-by-turn Navigation SDK (official documented versions)
+    // VIETMAP Android Maps + turn-by-turn Navigation SDK.
+    // Pin to the dependency combination used by VietMap's maintained Android integration.
     implementation("com.google.android.gms:play-services-location:21.0.1")
     implementation("androidx.recyclerview:recyclerview:1.3.2")
     implementation("androidx.cardview:cardview:1.0.0")
-    implementation("com.github.vietmap-company:maps-sdk-android:2.6.0")
-    implementation("com.github.vietmap-company:maps-sdk-navigation-ui-android:2.3.2")
-    implementation("com.github.vietmap-company:maps-sdk-navigation-android:2.3.3")
+    implementation("com.github.vietmap-company:maps-sdk-android:4.1.0")
+    implementation("com.github.vietmap-company:maps-sdk-navigation-ui-android:2.4.1")
+    implementation("com.github.vietmap-company:maps-sdk-navigation-android:2.6.0")
     implementation("com.github.vietmap-company:vietmap-services-core:1.0.0")
     implementation("com.github.vietmap-company:vietmap-services-directions-models:1.0.1")
     implementation("com.github.vietmap-company:vietmap-services-turf-android:1.0.2")

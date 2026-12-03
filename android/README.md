@@ -11,6 +11,10 @@
 - Dẫn đường từng bước bằng Navigation SDK: khoảng cách đến thao tác tiếp theo, hướng rẽ, hướng dẫn bằng giọng nói tiếng Việt, theo dõi vị trí và tìm lại tuyến khi đi lệch.
 - Giới hạn tốc độ thủ công được lưu trên điện thoại; chế độ mô phỏng để kiểm thử rẽ, vòng xuyến, quá tốc độ và camera giả lập.
 
+## Phiên bản thư viện VietMap
+
+Gradle đang ghim bộ phiên bản tương thích theo cấu hình Android được sử dụng trong tích hợp VietMap: `maps-sdk-android:4.1.0`, `maps-sdk-navigation-ui-android:2.4.1` và `maps-sdk-navigation-android:2.6.0`. Không hạ riêng một thư viện Navigation về `2.3.x`, vì các thành phần Maps/UI/Navigation cần được giữ theo cùng bộ tương thích. JitPack đã được khai báo trong `settings.gradle.kts`.
+
 ## Thiết lập API VietMap
 
 Mở **Cài đặt** trong app và nhập hai key:

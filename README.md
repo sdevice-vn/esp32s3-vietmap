@@ -16,6 +16,10 @@
 4. Bấm Kết nối để app tìm màn hình `NavScreen`.
 5. Chạy mô phỏng để thử giao thức, hoặc nhập Services API key + Tile key VietMap rồi mở Bản đồ & dẫn đường.
 
+## Phiên bản VietMap Android SDK
+
+Dự án ghim bộ thư viện: Maps `4.1.0`, Navigation UI `2.4.1`, Navigation `2.6.0`; xem `android/app/build.gradle.kts`.
+
 ## Phạm vi hiện tại
 
 Đã có khung app Android hoàn chỉnh cho kết nối BLE, màn hình chính, GPS, tìm địa điểm, xem tuyến, dẫn đường từng bước, giọng nói và định tuyến lại khi đi lệch. Chế độ mô phỏng hỗ trợ kiểm tra trường camera và quá tốc độ.
