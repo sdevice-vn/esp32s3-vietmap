@@ -31,6 +31,9 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v4
 
+      - name: Cấp quyền chạy cho gradlew
+        run: chmod +x gradlew
+
       - name: Build APK (debug, đã ký bằng khoá debug nên cài được ngay)
         run: ./gradlew assembleDebug --stacktrace
 
