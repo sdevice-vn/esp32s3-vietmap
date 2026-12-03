@@ -15,6 +15,9 @@ Giao thức: xem `firmware/main/ble_nav.h` (service `5c1a0001-…`, ghi vào `5c
 2. Khi hiện "Đã kết nối màn hình", bật **Chế độ mô phỏng** để thấy các kiểu rẽ, vòng xuyến, quá tốc độ (nền đỏ + bíp) và camera trên màn hình.
 3. Tắt mô phỏng: tốc độ lấy từ GPS điện thoại, giới hạn lấy theo nút −/+ (đặt tay).
 
+## Nhập khoá VietMap
+Mở app, nhập **API key** và **Tile key** trong thẻ "Khoá VietMap", bấm **Lưu**. Khoá nằm trên điện thoại, không đưa vào repo. Đọc lại bằng `ApiKeys.apiKey(ctx)` và `ApiKeys.tileKey(ctx)`.
+
 ## Nối VietMap SDK (cần API key của VietMap)
 1. `settings.gradle.kts`: bỏ comment `maven("https://jitpack.io")`. `app/build.gradle.kts`: bỏ comment các dòng `com.github.vietmap-company:*`. `AndroidManifest.xml`: bỏ comment service `NavigationService`.
 2. Dựng màn hình dẫn đường bằng `NavigationView` của VietMap theo tài liệu https://maps.vietmap.vn/docs/sdk-mobile/sdk-android/navigation (Activity này dùng chung app, không phải app VietMap có sẵn trên điện thoại).

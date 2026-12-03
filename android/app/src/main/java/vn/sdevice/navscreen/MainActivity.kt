@@ -10,6 +10,8 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -17,6 +19,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -57,7 +61,7 @@ private fun Screen() {
     }
 
     Column(
-        Modifier.fillMaxSize().padding(20.dp).systemBarsPadding(),
+        Modifier.fillMaxSize().systemBarsPadding().verticalScroll(rememberScrollState()).padding(20.dp),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         Text("NavScreen", fontSize = 26.sp, fontWeight = FontWeight.Bold)
@@ -107,7 +111,37 @@ private fun Screen() {
             Switch(checked = simulating, onCheckedChange = { NavHub.simulating.value = it })
         }
 
-        Spacer(Modifier.weight(1f))
+        var apiKey by remember { mutableStateOf(ApiKeys.apiKey(ctx)) }
+        var tileKey by remember { mutableStateOf(ApiKeys.tileKey(ctx)) }
+        var showKeys by remember { mutableStateOf(false) }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Khoá VietMap", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text("Lấy ở maps.vietmap.vn. Khoá chỉ lưu trên điện thoại này.", fontSize = 12.sp, color = Color.Gray)
+                val hide = if (showKeys) VisualTransformation.None else PasswordVisualTransformation()
+                OutlinedTextField(
+                    value = apiKey, onValueChange = { apiKey = it },
+                    label = { Text("API key (Default key)") },
+                    singleLine = true, visualTransformation = hide, modifier = Modifier.fillMaxWidth(),
+                )
+                OutlinedTextField(
+                    value = tileKey, onValueChange = { tileKey = it },
+                    label = { Text("Tile key (Public Tile key)") },
+                    singleLine = true, visualTransformation = hide, modifier = Modifier.fillMaxWidth(),
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Switch(checked = showKeys, onCheckedChange = { showKeys = it })
+                    Text("  Hiện khoá", fontSize = 14.sp)
+                    Spacer(Modifier.weight(1f))
+                    Button(onClick = {
+                        ApiKeys.save(ctx, apiKey, tileKey)
+                        Toast.makeText(ctx, "Đã lưu khoá", Toast.LENGTH_SHORT).show()
+                    }) { Text("Lưu") }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(8.dp))
 
         Button(
             onClick = {
