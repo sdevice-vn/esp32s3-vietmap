@@ -35,11 +35,10 @@
             android:exported="false"
             android:foregroundServiceType="location|connectedDevice" />
 
-        <!-- Khi tích hợp VietMap SDK (Android 14+), thêm thêm:
         <service
             android:name="vn.vietmap.services.android.navigation.v5.navigation.NavigationService"
             android:enabled="true"
             android:exported="false"
-            android:foregroundServiceType="location" /> -->
+            android:foregroundServiceType="location" />
     </application>
 </manifest>
