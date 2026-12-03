@@ -7,7 +7,7 @@ dependencyResolutionManagement {
         google()
         mavenCentral()
         // Bật dòng dưới khi tích hợp VietMap SDK (xem README.md)
-        // maven("https://jitpack.io")
+        maven("https://jitpack.io")
     }
 }
 rootProject.name = "NavScreen"
