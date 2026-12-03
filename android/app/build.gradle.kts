@@ -35,12 +35,12 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
     // ---- VietMap SDK (bỏ comment khi đã có API key, kèm maven jitpack trong settings.gradle.kts) ----
-    // implementation("com.github.vietmap-company:maps-sdk-android:2.6.0")
-    // implementation("com.github.vietmap-company:maps-sdk-navigation-ui-android:2.3.2")
-    // implementation("com.github.vietmap-company:maps-sdk-navigation-android:2.3.3")
-    // implementation("com.github.vietmap-company:vietmap-services-core:1.0.0")
-    // implementation("com.github.vietmap-company:vietmap-services-directions-models:1.0.1")
-    // implementation("com.github.vietmap-company:vietmap-services-turf-android:1.0.2")
-    // implementation("com.github.vietmap-company:vietmap-services-android:1.1.2")
-    // implementation("com.github.vietmap-company:vietmap-services-geojson-android:1.0.0")
+    implementation("com.github.vietmap-company:maps-sdk-android:2.6.0")
+    implementation("com.github.vietmap-company:maps-sdk-navigation-ui-android:2.3.2")
+    implementation("com.github.vietmap-company:maps-sdk-navigation-android:2.3.3")
+    implementation("com.github.vietmap-company:vietmap-services-core:1.0.0")
+    implementation("com.github.vietmap-company:vietmap-services-directions-models:1.0.1")
+    implementation("com.github.vietmap-company:vietmap-services-turf-android:1.0.2")
+    implementation("com.github.vietmap-company:vietmap-services-android:1.1.2")
+    implementation("com.github.vietmap-company:vietmap-services-geojson-android:1.0.0")
 }
