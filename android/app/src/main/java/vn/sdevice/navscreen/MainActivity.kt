@@ -1,0 +1,119 @@
+package vn.sdevice.navscreen
+
+import android.Manifest
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContent {
+            MaterialTheme(colorScheme = darkColorScheme()) {
+                Surface(Modifier.fillMaxSize()) { Screen() }
+            }
+        }
+    }
+}
+
+private fun permissionList(): Array<String> = buildList {
+    add(Manifest.permission.ACCESS_FINE_LOCATION)
+    if (Build.VERSION.SDK_INT >= 31) { add(Manifest.permission.BLUETOOTH_SCAN); add(Manifest.permission.BLUETOOTH_CONNECT) }
+    if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+}.toTypedArray()
+
+@Composable
+private fun Screen() {
+    val ctx = LocalContext.current
+    val link by NavHub.link.collectAsState()
+    val running by NavHub.running.collectAsState()
+    val simulating by NavHub.simulating.collectAsState()
+    val limit by NavHub.manualLimit.collectAsState()
+    val st by NavHub.state.collectAsState()
+    val svc = remember { Intent(ctx, NavService::class.java) }
+
+    val launcher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { res ->
+        val fine = res[Manifest.permission.ACCESS_FINE_LOCATION] == true
+        val ble = Build.VERSION.SDK_INT < 31 ||
+            (res[Manifest.permission.BLUETOOTH_SCAN] == true && res[Manifest.permission.BLUETOOTH_CONNECT] == true)
+        if (fine && ble) ContextCompat.startForegroundService(ctx, svc)
+        else Toast.makeText(ctx, "Cần cấp quyền Vị trí và Thiết bị lân cận (Bluetooth)", Toast.LENGTH_LONG).show()
+    }
+
+    Column(
+        Modifier.fillMaxSize().padding(20.dp).systemBarsPadding(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Text("NavScreen", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+
+        val linkText = when {
+            !running -> "Đã dừng"
+            link == BleLink.Link.CONNECTED -> "Đã kết nối màn hình"
+            link == BleLink.Link.CONNECTING -> "Đang kết nối…"
+            link == BleLink.Link.SCANNING -> "Đang tìm “NavScreen”…"
+            else -> "Chưa kết nối (kiểm tra Bluetooth)"
+        }
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(linkText, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (link == BleLink.Link.CONNECTED) Color(0xFF4ADE80) else Color.Unspecified)
+                Text("Đang gửi", fontSize = 12.sp, color = Color.Gray)
+                val over = st.l > 0 && st.v > st.l
+                Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(if (st.v < 0) "--" else st.v.toString(), fontSize = 56.sp, fontWeight = FontWeight.Bold,
+                        color = if (over) Color(0xFFF87171) else Color.Unspecified)
+                    Text("km/h", fontSize = 18.sp, modifier = Modifier.padding(bottom = 10.dp))
+                    Spacer(Modifier.weight(1f))
+                    Text(if (st.l > 0) "Giới hạn ${st.l}" else "Giới hạn: --", fontSize = 18.sp)
+                }
+                val turn = TURN_NAMES.getOrNull(st.t)
+                Text(if (turn == null) "Chưa có chỉ đường" else "$turn · ${st.d} m", fontSize = 18.sp)
+                if (st.s.isNotEmpty()) Text(st.s, fontSize = 16.sp)
+                if (st.c > 0) Text("Camera phạt nguội: ${st.c} m", fontSize = 16.sp, color = Color(0xFFF59E0B))
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Giới hạn tốc độ (đặt tay)", fontSize = 16.sp)
+                Text("Dùng khi bản đồ không cung cấp giới hạn", fontSize = 12.sp, color = Color.Gray)
+            }
+            OutlinedButton(onClick = { NavHub.manualLimit.value = (limit - 10).coerceAtLeast(0) }) { Text("−") }
+            Text(if (limit == 0) "Tắt" else "$limit", fontSize = 18.sp, modifier = Modifier.padding(horizontal = 12.dp))
+            OutlinedButton(onClick = { NavHub.manualLimit.value = (limit + 10).coerceAtMost(120) }) { Text("+") }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Chế độ mô phỏng", fontSize = 16.sp)
+                Text("Chạy thử các kiểu rẽ, vượt tốc độ, camera (không cần GPS)", fontSize = 12.sp, color = Color.Gray)
+            }
+            Switch(checked = simulating, onCheckedChange = { NavHub.simulating.value = it })
+        }
+
+        Spacer(Modifier.weight(1f))
+
+        Button(
+            onClick = {
+                if (running) ctx.stopService(svc) else launcher.launch(permissionList())
+            },
+            modifier = Modifier.fillMaxWidth().height(56.dp),
+        ) { Text(if (running) "Dừng" else "Bắt đầu", fontSize = 18.sp) }
+    }
+}

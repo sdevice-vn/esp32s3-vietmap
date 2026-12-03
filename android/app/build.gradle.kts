@@ -1,0 +1,46 @@
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("org.jetbrains.kotlin.plugin.compose")
+}
+
+android {
+    namespace = "vn.sdevice.navscreen"
+    compileSdk = 35
+
+    defaultConfig {
+        applicationId = "vn.sdevice.navscreen"
+        minSdk = 26
+        targetSdk = 35
+        versionCode = 1
+        versionName = "0.1"
+    }
+    buildTypes {
+        release { isMinifyEnabled = false }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+    kotlinOptions { jvmTarget = "17" }
+    buildFeatures { compose = true }
+}
+
+dependencies {
+    implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.activity:activity-compose:1.9.3")
+    implementation(platform("androidx.compose:compose-bom:2024.12.01"))
+    implementation("androidx.compose.ui:ui")
+    implementation("androidx.compose.material3:material3")
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
+
+    // ---- VietMap SDK (bỏ comment khi đã có API key, kèm maven jitpack trong settings.gradle.kts) ----
+    // implementation("com.github.vietmap-company:maps-sdk-android:2.6.0")
+    // implementation("com.github.vietmap-company:maps-sdk-navigation-ui-android:2.3.2")
+    // implementation("com.github.vietmap-company:maps-sdk-navigation-android:2.3.3")
+    // implementation("com.github.vietmap-company:vietmap-services-core:1.0.0")
+    // implementation("com.github.vietmap-company:vietmap-services-directions-models:1.0.1")
+    // implementation("com.github.vietmap-company:vietmap-services-turf-android:1.0.2")
+    // implementation("com.github.vietmap-company:vietmap-services-android:1.1.2")
+    // implementation("com.github.vietmap-company:vietmap-services-geojson-android:1.0.0")
+}
