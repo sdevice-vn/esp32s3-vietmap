@@ -43,33 +43,3 @@ fun truncateUtf8(s: String, maxBytes: Int): String {
     }
     return sb.toString()
 }
-
-/** Đổi maneuver kiểu Mapbox/OSRM (type + modifier, như trong BannerInstructions của VietMap) sang mã t của firmware. */
-fun maneuverToCode(type: String?, modifier: String?): Int {
-    val t = type?.lowercase()?.trim()
-    val m = modifier?.lowercase()?.trim()
-    return when {
-        t == "arrive" -> 7
-        t != null && (t.startsWith("roundabout") || t.startsWith("rotary")) -> 4
-        m == "uturn" -> 3
-        m == "left" -> 1
-        m == "right" -> 2
-        m == "slight left" -> 5
-        m == "slight right" -> 6
-        m == "sharp left" -> 8
-        m == "sharp right" -> 9
-        else -> 0   // straight, depart, continue, ...
-    }
-}
-
-/** Góc lối ra vòng xuyến (độ, 0 = thẳng, + = phải) suy ra từ modifier. */
-fun modifierToAngle(modifier: String?): Int = when (modifier?.lowercase()?.trim()) {
-    "left" -> -90
-    "slight left" -> -45
-    "sharp left" -> -135
-    "right" -> 90
-    "slight right" -> 45
-    "sharp right" -> 135
-    "uturn" -> 180
-    else -> 0
-}

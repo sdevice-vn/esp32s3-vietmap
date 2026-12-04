@@ -6,8 +6,6 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // VietMap Android SDK is distributed through JitPack.
-        maven("https://jitpack.io")
     }
 }
 rootProject.name = "NavScreen"

@@ -24,6 +24,7 @@ class NavService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private lateinit var ble: BleLink
     private lateinit var gps: GpsSource
+    private lateinit var navigator: Navigator
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -39,8 +40,10 @@ class NavService : Service() {
         NavHub.running.value = true
         ble = BleLink(this, scope)
         gps = GpsSource(this)
+        navigator = Navigator(this, scope)
         ble.start()
         gps.start()
+        navigator.start()
 
         scope.launch { ble.link.collect { NavHub.link.value = it } }
         scope.launch { NavHub.simulating.collectLatest { on -> if (on) Simulator.run() } }
@@ -70,6 +73,7 @@ class NavService : Service() {
         NavHub.running.value = false
         NavHub.link.value = BleLink.Link.IDLE
         NavHub.simulating.value = false
+        navigator.reset()
         NavHub.resetNav()
         super.onDestroy()
     }

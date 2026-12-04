@@ -9,7 +9,7 @@ import android.os.Bundle
 import android.os.Looper
 import kotlin.math.roundToInt
 
-/** Tốc độ hiện tại lấy từ GPS của điện thoại (m/s -> km/h). Bỏ qua khi đang mô phỏng. */
+/** Vị trí + tốc độ hiện tại lấy từ GPS của điện thoại (m/s -> km/h). Bỏ qua khi đang mô phỏng. */
 @SuppressLint("MissingPermission")
 class GpsSource(ctx: Context) : LocationListener {
     private val lm = ctx.getSystemService(LocationManager::class.java)
@@ -25,8 +25,12 @@ class GpsSource(ctx: Context) : LocationListener {
     }
 
     override fun onLocationChanged(l: Location) {
-        if (NavHub.simulating.value) return
-        NavHub.speedKmh = if (l.hasSpeed()) (l.speed * 3.6f).roundToInt() else -1
+        if (NavHub.simulating.value || NavHub.driveSim.value) return
+        val spd = if (l.hasSpeed()) (l.speed * 3.6f).roundToInt() else -1
+        NavHub.speedKmh = spd
+        if (!l.hasAccuracy() || l.accuracy <= 60f) {      // bỏ vị trí quá kém (đang dò GPS) để khỏi báo lạc đường oan
+            NavHub.fix.value = Fix(Pt(l.latitude, l.longitude), if (l.hasBearing()) l.bearing else -1f, spd)
+        }
     }
 
     override fun onProviderDisabled(provider: String) { if (!NavHub.simulating.value) NavHub.speedKmh = -1 }

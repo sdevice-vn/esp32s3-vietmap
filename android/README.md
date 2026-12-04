@@ -1,60 +1,35 @@
-# NavScreen Android
+# NavScreen (Android)
 
-Ứng dụng Android dùng điện thoại làm bộ điều khiển dẫn đường và gửi dữ liệu sang màn hình ESP32-S3 NavScreen qua Bluetooth LE.
+App tìm địa chỉ trên bản đồ VietMap, tính đường, dẫn đường rồi gửi chỉ đường + tốc độ + cảnh báo sang màn hình NavScreen (ESP32-S3 4inch) qua BLE.
+Giao thức BLE: xem `firmware/main/ble_nav.h` (service `5c1a0001-…`, ghi vào `5c1a0002-…`, mỗi gói là 1 dòng JSON kết thúc `\n`). Firmware không phải sửa.
 
-## Chức năng hiện có trong mã nguồn
+## Cách hoạt động
+```
+Tab "Bản đồ":  gõ địa chỉ ─▶ Autocomplete v4 ─▶ chọn ─▶ Place v4 (toạ độ) ─▶ "Chỉ đường" ─▶ Route v4
+NavService:    GPS ─▶ Navigator (bám tuyến, khoảng cách tới điểm rẽ, tính lại khi lạc) ─▶ NavHub ─▶ BLE ─▶ ESP32
+```
+- `VietMapApi.kt`: gọi REST (`/api/autocomplete/v4`, `/api/place/v4`, `/api/route/v4`).
+- `RouteCore.kt`: phân tích Route v4, chiếu GPS lên tuyến, tính điểm rẽ kế tiếp. Không phụ thuộc Android, đã kiểm thử trên JVM.
+- `Navigator.kt`: chạy trong `NavService` nên vẫn dẫn đường khi tắt màn hình hoặc chuyển app khác.
+- `MapScreen.kt`: bản đồ MapLibre đọc style vector của VietMap (Tile key), ô tìm kiếm, thẻ điều khiển.
 
-- Màn hình chính theo dõi trạng thái BLE, tốc độ, giới hạn tốc độ và trạng thái dữ liệu gửi sang màn hình.
-- Tự quét và kết nối thiết bị BLE tên `NavScreen`; tự kết nối lại khi mất liên lạc.
-- Dịch vụ chạy nền giữ GPS/BLE và gửi gói JSON theo giao thức firmware.
-- Màn hình bản đồ VietMap: định vị GPS, tìm kiếm địa chỉ/POI bằng Autocomplete v4, chọn đích bằng tìm kiếm hoặc nhấn giữ bản đồ, xem tuyến trước khi chạy.
-- Dẫn đường từng bước bằng Navigation SDK: khoảng cách đến thao tác tiếp theo, hướng rẽ, hướng dẫn bằng giọng nói tiếng Việt, theo dõi vị trí và tìm lại tuyến khi đi lệch.
-- Giới hạn tốc độ thủ công được lưu trên điện thoại; chế độ mô phỏng để kiểm thử rẽ, vòng xuyến, quá tốc độ và camera giả lập.
+## Nhập khoá VietMap
+Tab **Màn hình** > thẻ "Khoá VietMap": nhập **API key** (services key, cho Autocomplete/Place/Route) và **Tile key** (cho bản đồ nền), bấm **Lưu**, rồi mở lại app để bản đồ nạp khoá mới.
+Nhầm khoá sẽ báo lỗi 423. Khoá chỉ nằm trên điện thoại, không đưa vào repo.
+Tài liệu VietMap khuyên giữ services key ở backend; app này lưu trên máy người dùng nên hãy giới hạn khoá trong Console của VietMap.
 
-## Phiên bản thư viện VietMap
+## Build APK bằng GitHub (không cần cài Android Studio)
+1. Đẩy cả repo lên GitHub (nhánh `main`).
+2. Vào **Actions** > **Build Android APK** > tải artifact **NavScreen-apk** (có `NavScreen.apk`). Có thể bấm **Run workflow** để chạy tay.
+3. Muốn có link tải cố định: tạo tag, ví dụ `git tag v0.2.0 && git push origin v0.2.0`, APK nằm trong **Releases**.
+4. Cài APK (cho phép nguồn không xác định). Đây là bản debug nên Play Protect có thể cảnh báo.
 
-Gradle đang ghim bộ phiên bản tương thích theo cấu hình Android được sử dụng trong tích hợp VietMap: `maps-sdk-android:4.1.0`, `maps-sdk-navigation-ui-android:2.4.1` và `maps-sdk-navigation-android:2.6.0`. Không hạ riêng một thư viện Navigation về `2.3.x`, vì các thành phần Maps/UI/Navigation cần được giữ theo cùng bộ tương thích. JitPack đã được khai báo trong `settings.gradle.kts`.
+## Chạy thử
+- **Không cần ra đường:** chọn điểm đến, bấm Chỉ đường, nếu chưa có GPS bấm **Thử trên bàn** (xuất phát từ giữa bản đồ), rồi bật **Chạy thử theo tuyến**: xe ảo chạy ~50 km/h dọc tuyến, màn hình ESP32 hiện đúng các lần rẽ.
+- **Không cần khoá/bản đồ:** tab Màn hình > **Chế độ mô phỏng** (các kiểu rẽ, vượt tốc độ, camera có sẵn).
 
-## Thiết lập API VietMap
-
-Mở **Cài đặt** trong app và nhập hai key:
-
-1. **Services API key**: sử dụng cho tìm kiếm địa điểm, Place API và tính tuyến đường.
-2. **Tile key**: sử dụng để tải nền bản đồ.
-
-Hai key được lưu trong SharedPreferences của ứng dụng trên thiết bị, không ghi vào mã nguồn. Đây là cách cấu hình cho bản thử nghiệm; khi phát hành thương mại nên giới hạn key theo ứng dụng/quota hoặc chuyển các lệnh cần bí mật sang backend. Key được nhúng trong ứng dụng Android vẫn có thể bị trích xuất.
-
-## Build APK bằng GitHub Actions
-
-1. Đẩy repo lên GitHub.
-2. Mở **Actions → Build Android APK → Run workflow**.
-3. Tải artifact **NavScreen-apk**, bên trong có `NavScreen.apk`.
-4. Cài APK trên điện thoại Android, bật Bluetooth và cấp quyền Vị trí + Thiết bị lân cận.
-
-Đẩy tag `v0.2.0` (hoặc tag version mới) để workflow đính APK debug vào GitHub Release.
-
-## Dùng thử
-
-1. Nạp firmware NavScreen tương ứng lên ESP32-S3 và bật Bluetooth.
-2. Cài/mở app, bấm **Kết nối**. Ứng dụng sẽ quét thiết bị có tên `NavScreen`.
-3. Bật **Chế độ thử nghiệm** để kiểm tra các loại chỉ dẫn, tốc độ, quá tốc độ và cảnh báo camera giả lập mà không cần VietMap.
-4. Để dẫn đường thực, nhập Services API key và Tile key, mở **Bản đồ & dẫn đường**, tìm điểm đến, chọn tuyến và bấm **Bắt đầu dẫn đường**.
-5. Có thể nhấn giữ một vị trí trên bản đồ để chọn trực tiếp điểm đến.
-
-## Giao thức ESP32
-
-- BLE service UUID: `5c1a0001-6d8f-4b6e-9a3c-7f2d1e0b4a10`
-- BLE characteristic UUID: `5c1a0002-6d8f-4b6e-9a3c-7f2d1e0b4a10`
-- Gói JSON UTF-8 kết thúc bằng `\n`, gồm `t,d,s,v,l,c,a`. Chi tiết mã hướng rẽ và giới hạn độ dài chuỗi xem `firmware/main/ble_nav.h` và `Models.kt`.
-
-## Những phần chưa nên xem là hoàn thiện
-
-- **Cảnh báo camera/biển báo tự động và giới hạn tốc độ tự động:** chưa được nối vào VietMap Tracking/Speed Alert service trong bản này. Trường camera đang có thể kiểm tra qua chế độ mô phỏng; giới hạn tốc độ khi chạy thật dùng giá trị người dùng đặt thủ công. VietMap Navigation SDK cung cấp dẫn đường, còn Speed Alert của VietMap là một dịch vụ/credential riêng.
-- **Chưa kiểm chứng trên thiết bị thật:** cần thử GPS, BLE liên tục khi màn hình tắt, quyền chạy nền, giọng nói tiếng Việt, độ ổn định khi mất mạng và hành vi khi gọi đến nơi.
-- **Build APK chưa được xác nhận trong môi trường chỉnh sửa:** máy tạo mã không truy cập được `services.gradle.org` để tải Gradle 8.9. GitHub Actions là bước build xác nhận đầu tiên; nếu workflow trả lỗi cần dùng log để xử lý tiếp.
-
-## Tài liệu VietMap
-
-- Android Navigation SDK: https://maps.vietmap.vn/docs/sdk-mobile/sdk-android/navigation/
-- Autocomplete v4: https://maps.vietmap.vn/docs/map-api/autocomplete-version/autocomplete-v4/
-- Place v4: https://maps.vietmap.vn/docs/map-api/place-v4/
+## Những điểm cần kiểm tra khi chạy thật
+1. **Mã `sign` của Route v4** (`signToCode` trong `RouteCore.kt`): tài liệu VietMap không liệt kê giá trị, bảng hiện theo quy ước GraphHopper. Đối chiếu bảng ký hiệu VietMap, nếu khác chỉ sửa đúng hàm này.
+2. **Giới hạn tốc độ và camera phạt nguội:** Route API không có hai thông tin này, nên vẫn đặt giới hạn tay (nút −/+); `NavHub.sdkLimit` và `NavHub.cameraM` là chỗ nối nguồn dữ liệu khác sau này.
+3. **Hạn mức:** tài khoản dùng thử có giới hạn request mỗi ngày. Tìm địa chỉ chỉ gọi sau khi ngừng gõ 0,6 giây (≥3 ký tự); tính lại đường tối đa 1 lần / 8 giây.
+4. **Phiên bản MapLibre** `org.maplibre.gl:android-sdk:11.5.2` (Maven Central): nếu Gradle báo không tìm thấy hoặc tên lớp khác, đổi sang bản mới hơn.
