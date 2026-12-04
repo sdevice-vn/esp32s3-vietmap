@@ -27,25 +27,25 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import android.os.Handler
 import android.os.Looper
-import org.maplibre.android.MapLibre
-import org.maplibre.android.log.Logger
-import org.maplibre.android.log.LoggerDefinition
-import org.maplibre.android.camera.CameraPosition
-import org.maplibre.android.camera.CameraUpdateFactory
-import org.maplibre.android.geometry.LatLng
-import org.maplibre.android.geometry.LatLngBounds
-import org.maplibre.android.maps.MapLibreMap
-import org.maplibre.android.maps.MapView
-import org.maplibre.android.maps.Style
-import org.maplibre.android.style.layers.CircleLayer
-import org.maplibre.android.style.layers.LineLayer
-import org.maplibre.android.style.layers.Property
-import org.maplibre.android.style.layers.PropertyFactory
-import org.maplibre.android.style.sources.GeoJsonSource
-import org.maplibre.geojson.Feature
-import org.maplibre.geojson.FeatureCollection
-import org.maplibre.geojson.LineString
-import org.maplibre.geojson.Point
+import vn.vietmap.vietmapsdk.Vietmap
+import vn.vietmap.vietmapsdk.log.Logger
+import vn.vietmap.vietmapsdk.log.LoggerDefinition
+import vn.vietmap.vietmapsdk.camera.CameraPosition
+import vn.vietmap.vietmapsdk.camera.CameraUpdateFactory
+import vn.vietmap.vietmapsdk.geometry.LatLng
+import vn.vietmap.vietmapsdk.geometry.LatLngBounds
+import vn.vietmap.vietmapsdk.maps.VietMapGL
+import vn.vietmap.vietmapsdk.maps.MapView
+import vn.vietmap.vietmapsdk.maps.Style
+import vn.vietmap.vietmapsdk.style.layers.CircleLayer
+import vn.vietmap.vietmapsdk.style.layers.LineLayer
+import vn.vietmap.vietmapsdk.style.layers.Property
+import vn.vietmap.vietmapsdk.style.layers.PropertyFactory
+import vn.vietmap.vietmapsdk.style.sources.GeoJsonSource
+import com.mapbox.geojson.Feature
+import com.mapbox.geojson.FeatureCollection
+import com.mapbox.geojson.LineString
+import com.mapbox.geojson.Point
 
 private const val SRC_ROUTE = "nav-route-src"
 private const val SRC_DEST = "nav-dest-src"
@@ -78,7 +78,7 @@ fun MapScreen(ensureRunning: () -> Unit) {
     val driveSim by NavHub.driveSim.collectAsState()
     val turnPreview by NavHub.state.collectAsState()
 
-    var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
+    var mapRef by remember { mutableStateOf<VietMapGL?>(null) }
     var styleId by rememberSaveable { mutableStateOf("tm") }
     var mapInfo by remember { mutableStateOf("") }
     var mapLog by remember { mutableStateOf("") }
@@ -277,7 +277,7 @@ private fun VehicleChips(vehicle: String) {
     }
 }
 
-/** MapView của MapLibre trong Compose: vẽ tuyến, điểm đến, vị trí xe; chế độ dẫn đường thì camera bám theo xe. */
+/** MapView của SDK VietMap trong Compose: vẽ tuyến, điểm đến, vị trí xe; chế độ dẫn đường thì camera bám theo xe. */
 @Composable
 private fun VietMapView(
     styleUrl: String,
@@ -285,14 +285,14 @@ private fun VietMapView(
     dest: Pt?,
     fix: Fix?,
     follow: Boolean,
-    onMap: (MapLibreMap) -> Unit,
+    onMap: (VietMapGL) -> Unit,
     onLongPress: (Pt) -> Unit,
     onInfo: (String) -> Unit,
     onLog: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val mapView = remember { MapLibre.getInstance(ctx); TileFix.install(); MapView(ctx) }
-    var map by remember { mutableStateOf<MapLibreMap?>(null) }
+    val mapView = remember { Vietmap.getInstance(ctx); MapView(ctx) }
+    var map by remember { mutableStateOf<VietMapGL?>(null) }
     var styleReady by remember { mutableStateOf(false) }
     val longPress by rememberUpdatedState(onLongPress)
     val logSink by rememberUpdatedState(onLog)

@@ -34,7 +34,16 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
 
-    // Bản đồ: MapLibre Native đọc style vector của VietMap (không cần SDK VietMap/JitPack). Route/Autocomplete/Place gọi REST trực tiếp.
-    implementation("org.maplibre.gl:android-sdk:11.5.2")
-    implementation("com.squareup.okhttp3:okhttp:4.12.0")   // để chèn bộ giải nén tile (TileFix.kt)
+    // Bản đồ: SDK chính thức của VietMap (bản fork MapLibre, đọc được định dạng tile riêng của VietMap).
+    // File AAR lấy từ github.com/vietmap-company/maps-sdk-android (bản 4.1.1), đặt trong app/libs. Route/Autocomplete/Place gọi REST trực tiếp.
+    implementation(files("libs/VietmapGLAndroidSDK-4.1.1.aar"))
+    // Thư viện mà AAR cần (AAR không tự khai báo phụ thuộc)
+    implementation("com.mapbox.mapboxsdk:mapbox-sdk-geojson:5.8.0")
+    implementation("com.mapbox.mapboxsdk:mapbox-sdk-turf:5.8.0")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.google.code.gson:gson:2.11.0")
+    implementation("androidx.annotation:annotation:1.9.1")
+    implementation("androidx.collection:collection:1.4.5")
+    implementation("androidx.fragment:fragment:1.8.5")
+    implementation("androidx.interpolator:interpolator:1.0.0")
 }

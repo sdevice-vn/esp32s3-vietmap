@@ -11,7 +11,7 @@ NavService:    GPS ─▶ Navigator (bám tuyến, khoảng cách tới điểm 
 - `VietMapApi.kt`: gọi REST (`/api/autocomplete/v4`, `/api/place/v4`, `/api/route/v4`).
 - `RouteCore.kt`: phân tích Route v4, chiếu GPS lên tuyến, tính điểm rẽ kế tiếp. Không phụ thuộc Android, đã kiểm thử trên JVM.
 - `Navigator.kt`: chạy trong `NavService` nên vẫn dẫn đường khi tắt màn hình hoặc chuyển app khác.
-- `MapScreen.kt`: bản đồ MapLibre đọc style vector của VietMap (Tile key), ô tìm kiếm, thẻ điều khiển.
+- `MapScreen.kt`: bản đồ bằng SDK chính thức của VietMap (Tile key; AAR trong app/libs), ô tìm kiếm, thẻ điều khiển.
 
 ## Nhập khoá VietMap
 Tab **Màn hình** > thẻ "Khoá VietMap": nhập **API key** (services key, cho Autocomplete/Place/Route) và **Tile key** (cho bản đồ nền), bấm **Lưu**, rồi mở lại app để bản đồ nạp khoá mới.
