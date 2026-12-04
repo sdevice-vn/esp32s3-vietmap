@@ -105,6 +105,10 @@ object VietMapApi {
         val st = probe("https://maps.vietmap.vn/maps/styles/tm/style.json?apikey=${enc(tileKey)}")
         out.append("Style: HTTP ${st.code}")
         if (st.code != 200) return out.append(" → ").append(String(st.bytes).take(160)).toString()
+        try {
+            val sj = JSONObject(String(st.bytes))
+            out.append(", version ${sj.optInt("version")}, ${sj.optJSONArray("layers")?.length() ?: 0} lớp")
+        } catch (e: Exception) { out.append(", không đọc được JSON") }
         val sources = try { JSONObject(String(st.bytes)).optJSONObject("sources") } catch (e: Exception) { null }
         if (sources == null) return out.append("\nStyle không có mục sources").toString()
         var n = 0

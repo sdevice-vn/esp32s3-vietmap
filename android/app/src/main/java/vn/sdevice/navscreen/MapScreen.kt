@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -45,8 +46,11 @@ private const val SRC_DEST = "nav-dest-src"
 private const val SRC_ME = "nav-me-src"
 
 /** Bản đồ nền theo Tile key: style "Street" của VietMap (tài liệu: maps.vietmap.vn/docs/map-api/tilemap). */
-private fun styleUrl(tileKey: String) =
-    if (tileKey.isBlank()) "" else "https://maps.vietmap.vn/maps/styles/tm/style.json?apikey=$tileKey"
+private fun styleUrl(tileKey: String, id: String) =
+    if (tileKey.isBlank()) "" else "https://maps.vietmap.vn/maps/styles/$id/style.json?apikey=$tileKey"
+
+/** Các kiểu nền của VietMap (tài liệu Tilemap): tm = Đường, lm = Sáng, dm = Tối, hm = Vệ tinh + nhãn. */
+private val STYLES = listOf("tm" to "Đường", "lm" to "Sáng", "dm" to "Tối", "hm" to "Vệ tinh")
 
 private fun fmtDist(m: Int) = if (m < 1000) "$m m" else String.format("%.1f km", m / 1000.0)
 private fun fmtTime(sec: Int) = if (sec < 3600) "${(sec + 59) / 60} phút" else "${sec / 3600} giờ ${(sec % 3600 + 59) / 60} phút"
@@ -66,6 +70,8 @@ fun MapScreen(ensureRunning: () -> Unit) {
     val turnPreview by NavHub.state.collectAsState()
 
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
+    var styleId by rememberSaveable { mutableStateOf("tm") }
+    var mapInfo by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Place?>(null) }          // điểm đã chọn, chưa bấm "Chỉ đường"
     var query by remember { mutableStateOf("") }
     var suppressSearch by remember { mutableStateOf(false) }
@@ -109,7 +115,8 @@ fun MapScreen(ensureRunning: () -> Unit) {
             }
         } else {
             VietMapView(
-                styleUrl = styleUrl(tileKey),
+                styleUrl = styleUrl(tileKey, styleId),
+                onInfo = { mapInfo = it },
                 route = route,
                 dest = destination?.pt ?: pending?.pt,
                 fix = fix,
@@ -167,7 +174,16 @@ fun MapScreen(ensureRunning: () -> Unit) {
         }
 
         // ---- Thẻ điều khiển phía dưới ----
-        Card(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(12.dp)) {
+        Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+        if (tileKey.isNotBlank()) {
+            Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                STYLES.forEach { (id, label) ->
+                    FilterChip(selected = styleId == id, onClick = { styleId = id }, label = { Text(label, fontSize = 12.sp) })
+                }
+            }
+            if (mapInfo.isNotEmpty()) Text(mapInfo, Modifier.padding(horizontal = 14.dp), fontSize = 10.sp, color = Color.DarkGray)
+        }
+        Card(Modifier.fillMaxWidth().padding(12.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 val dest = destination
                 val pend = pending
@@ -227,6 +243,7 @@ fun MapScreen(ensureRunning: () -> Unit) {
                 }
             }
         }
+        }
     }
 }
 
@@ -248,6 +265,7 @@ private fun VietMapView(
     follow: Boolean,
     onMap: (MapLibreMap) -> Unit,
     onLongPress: (Pt) -> Unit,
+    onInfo: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
     val mapView = remember { MapLibre.getInstance(ctx); MapView(ctx) }
@@ -281,6 +299,7 @@ private fun VietMapView(
         mapView.getMapAsync { m ->
             m.uiSettings.isRotateGesturesEnabled = true
             m.cameraPosition = CameraPosition.Builder().target(LatLng(16.0, 106.5)).zoom(4.8).build()   // toàn Việt Nam
+            mapView.addOnDidFailLoadingMapListener { msg -> onInfo("Lỗi nạp bản đồ: ${msg.take(160)}") }
             m.addOnMapLongClickListener { ll -> longPress(Pt(ll.latitude, ll.longitude)); true }
             map = m
             onMap(m)
@@ -307,6 +326,7 @@ private fun VietMapView(
                 PropertyFactory.circleRadius(8f), PropertyFactory.circleColor("#1E88E5"),
                 PropertyFactory.circleStrokeColor("#FFFFFF"), PropertyFactory.circleStrokeWidth(3f)))
             styleReady = true
+            onInfo("Style: ${style.layers.size} lớp, nguồn: ${style.sources.joinToString { it.id }}")
         }
     }
 
