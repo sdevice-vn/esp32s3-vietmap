@@ -299,12 +299,17 @@ private fun VietMapView(
     DisposableEffect(Unit) {
         val main = Handler(Looper.getMainLooper())
         val lines = ArrayDeque<String>()
+        val pins = ArrayList<String>()   // dòng của TileFix: giữ lại 4 dòng đầu, không bị đẩy ra
         fun add(level: String, tag: String, msg: String) {
-            val line = "$level/$tag: ${msg.replace('\n', ' ').take(120)}"
+            val pin = tag == "TileFix"
+            val line = "$level/$tag: ${msg.replace('\n', ' ').take(if (pin) 230 else 120)}"
             synchronized(lines) {
-                if (lines.lastOrNull() == line) return
-                lines.addLast(line); while (lines.size > 6) lines.removeFirst()
-                val text = lines.joinToString("\n")
+                if (pin) { if (pins.size < 4) pins.add(line) }
+                else {
+                    if (lines.lastOrNull() == line) return
+                    lines.addLast(line); while (lines.size > 4) lines.removeFirst()
+                }
+                val text = (pins + lines).joinToString("\n")
                 main.post { logSink(text) }
             }
         }
