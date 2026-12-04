@@ -43,6 +43,10 @@ object TileFix {
     fun install() {
         if (installed) return
         installed = true
-        HttpRequestUtil.setOkHttpClient(OkHttpClient.Builder().addInterceptor(gunzip).build())
+        try {   // phải gọi SAU MapLibre.getInstance(); lỗi ở đây không được làm sập app
+            HttpRequestUtil.setOkHttpClient(OkHttpClient.Builder().addInterceptor(gunzip).build())
+        } catch (e: Throwable) {
+            installed = false
+        }
     }
 }

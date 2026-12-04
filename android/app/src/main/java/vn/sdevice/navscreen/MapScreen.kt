@@ -291,7 +291,7 @@ private fun VietMapView(
     onLog: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val mapView = remember { TileFix.install(); MapLibre.getInstance(ctx); MapView(ctx) }
+    val mapView = remember { MapLibre.getInstance(ctx); TileFix.install(); MapView(ctx) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleReady by remember { mutableStateOf(false) }
     val longPress by rememberUpdatedState(onLongPress)
