@@ -215,7 +215,7 @@ fun MapScreen(ensureRunning: () -> Unit) {
                             }, modifier = Modifier.weight(1f)) { Text("Dừng") }
                             if (status is NavStatus.Error) {
                                 if (fix == null) OutlinedButton(onClick = {
-                                    mapRef?.cameraPosition?.target?.let { NavHub.deskOrigin.value = Pt(it.latitude, it.longitude) }
+                                    NavHub.deskOrigin.value = Pt(dest.pt.lat + 0.012, dest.pt.lng + 0.012)   // gần đích ~1,3 km; Route API tự bám vào đường gần nhất
                                     NavHub.routeEpoch.value++
                                 }, modifier = Modifier.weight(1f)) { Text("Thử trên bàn") }
                                 Button(onClick = { NavHub.routeEpoch.value++ }, modifier = Modifier.weight(1f)) { Text("Thử lại") }

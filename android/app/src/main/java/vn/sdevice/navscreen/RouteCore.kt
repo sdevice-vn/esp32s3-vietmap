@@ -44,6 +44,9 @@ object Geo {
         return (Math.toDegrees(atan2(y, x)) + 360.0) % 360.0
     }
 
+    /** Vùng VietMap phục vụ (theo thông báo lỗi của Route API): vĩ độ 8.45–23.37, kinh độ 102.14–112.22. */
+    fun inVietnam(p: Pt): Boolean = p.lat in 8.45..23.37 && p.lng in 102.14..112.22
+
     /** Hiệu hai hướng, chuẩn hoá về (-180, 180]; dương = quay sang phải. */
     fun angleDiff(from: Double, to: Double): Double {
         var d = (to - from) % 360.0

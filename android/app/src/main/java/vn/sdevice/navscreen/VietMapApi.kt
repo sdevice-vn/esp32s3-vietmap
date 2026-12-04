@@ -71,8 +71,56 @@ object VietMapApi {
 
     /** Tính đường (Route v4). [vehicle]: motorcycle | car. Số transaction = ⌊số điểm/5⌋+1. */
     suspend fun route(apiKey: String, from: Pt, to: Pt, vehicle: String): Route {
+        for ((label, p) in listOf("xuất phát" to from, "đích" to to)) {
+            if (!Geo.inVietnam(p)) throw ApiException("Điểm $label (%.4f, %.4f) nằm ngoài vùng VietMap hỗ trợ (Việt Nam)".format(p.lat, p.lng))
+        }
         val url = "$BASE/route/v4?apikey=${enc(apiKey)}&point=${from.lat},${from.lng}&point=${to.lat},${to.lng}" +
             "&vehicle=$vehicle&points_encoded=false"
         try { return parseRoute(get(url)) } catch (e: RouteException) { throw ApiException(e.message ?: "Lỗi tuyến đường") }
+    }
+
+    private class Probe(val code: Int, val bytes: ByteArray)
+
+    private suspend fun probe(url: String): Probe = withContext(Dispatchers.IO) {
+        val c = URL(url).openConnection() as HttpURLConnection
+        try {
+            c.connectTimeout = 10_000
+            c.readTimeout = 15_000
+            val code = c.responseCode
+            Probe(code, (if (code in 200..299) c.inputStream else c.errorStream)?.use { it.readBytes() } ?: ByteArray(0))
+        } catch (e: Exception) {
+            Probe(-1, (e.message ?: e.javaClass.simpleName).toByteArray())
+        } finally {
+            c.disconnect()
+        }
+    }
+
+    /** Tự kiểm tra bản đồ nền: tải style.json rồi tải thử 1 ô vector ở TP.HCM, trả về báo cáo ngắn để biết hỏng ở đâu (khoá, quyền, mạng). */
+    suspend fun diagnoseMap(tileKey: String): String {
+        if (tileKey.isBlank()) return "Chưa nhập Tile key"
+        val out = StringBuilder()
+        val st = probe("https://maps.vietmap.vn/maps/styles/tm/style.json?apikey=${enc(tileKey)}")
+        out.append("Style: HTTP ${st.code}")
+        if (st.code != 200) return out.append(" → ").append(String(st.bytes).take(160)).toString()
+        val sources = try { JSONObject(String(st.bytes)).optJSONObject("sources") } catch (e: Exception) { null }
+        if (sources == null) return out.append("\nStyle không có mục sources").toString()
+        var n = 0
+        for (name in sources.keys()) {
+            val src = sources.optJSONObject(name) ?: continue
+            if (src.optString("type") != "vector" || n >= 3) continue
+            n++
+            var tpl: String? = src.optJSONArray("tiles")?.optString(0)
+            if (tpl == null && src.has("url")) {
+                val tj = probe(src.optString("url"))
+                out.append("\nTileJSON '$name': HTTP ${tj.code}")
+                tpl = try { JSONObject(String(tj.bytes)).optJSONArray("tiles")?.optString(0) } catch (e: Exception) { null }
+            }
+            if (tpl.isNullOrBlank()) { out.append("\nNguồn '$name': không có địa chỉ tile"); continue }
+            val t = probe(tpl.replace("{z}", "14").replace("{x}", "13046").replace("{y}", "7704"))
+            out.append("\nTile '$name' (14/13046/7704, TP.HCM): HTTP ${t.code}, ${t.bytes.size} byte")
+            if (t.code !in 200..299) out.append(" → ").append(String(t.bytes).take(120))
+        }
+        if (n == 0) out.append("\nKhông thấy nguồn vector nào trong style")
+        return out.toString()
     }
 }

@@ -44,6 +44,7 @@ class Navigator(private val ctx: Context, private val scope: CoroutineScope) {
     }
 
     private fun clear() {
+        NavHub.deskOrigin.value = null
         NavHub.route.value = null
         NavHub.navStatus.value = NavStatus.Idle
         NavHub.turn = TurnInfo()

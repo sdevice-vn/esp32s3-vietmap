@@ -25,6 +25,7 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -159,6 +160,21 @@ private fun DeviceTab(running: Boolean, onToggle: () -> Unit) {
                         Toast.makeText(ctx, "Đã lưu khoá", Toast.LENGTH_SHORT).show()
                     }) { Text("Lưu") }
                 }
+                var diag by remember { mutableStateOf("") }
+                var diagBusy by remember { mutableStateOf(false) }
+                val scope = rememberCoroutineScope()
+                OutlinedButton(
+                    onClick = {
+                        diagBusy = true; diag = "Đang kiểm tra…"
+                        scope.launch {
+                            diag = try { VietMapApi.diagnoseMap(tileKey) } catch (e: Exception) { "Lỗi: ${e.message}" }
+                            diagBusy = false
+                        }
+                    },
+                    enabled = !diagBusy,
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Kiểm tra bản đồ (Tile key)") }
+                if (diag.isNotEmpty()) Text(diag, fontSize = 12.sp, color = Color.Gray)
             }
         }
 
