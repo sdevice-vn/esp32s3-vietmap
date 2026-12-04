@@ -2,6 +2,8 @@ package vn.sdevice.navscreen
 
 import android.widget.Toast
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -57,7 +59,7 @@ private fun styleUrl(tileKey: String, id: String) = when {
 }
 
 /** Các kiểu nền của VietMap (tài liệu Tilemap): tm = Đường, lm = Sáng, dm = Tối, hm = Vệ tinh + nhãn. */
-private val STYLES = listOf("tm" to "Đường", "lm" to "Sáng", "dm" to "Tối", "hm" to "Vệ tinh", "api-light" to "Cũ-sáng", "api-dark" to "Cũ-tối")
+private val STYLES = listOf("tm" to "Đường", "lm" to "Sáng", "dm" to "Tối", "hm" to "Vệ tinh")
 
 private fun fmtDist(m: Int) = if (m < 1000) "$m m" else String.format("%.1f km", m / 1000.0)
 private fun fmtTime(sec: Int) = if (sec < 3600) "${(sec + 59) / 60} phút" else "${sec / 3600} giờ ${(sec % 3600 + 59) / 60} phút"
@@ -80,6 +82,7 @@ fun MapScreen(ensureRunning: () -> Unit) {
     var styleId by rememberSaveable { mutableStateOf("tm") }
     var mapInfo by remember { mutableStateOf("") }
     var mapLog by remember { mutableStateOf("") }
+    var showDiag by rememberSaveable { mutableStateOf(false) }
     var pending by remember { mutableStateOf<Place?>(null) }          // điểm đã chọn, chưa bấm "Chỉ đường"
     var query by remember { mutableStateOf("") }
     var suppressSearch by remember { mutableStateOf(false) }
@@ -185,13 +188,22 @@ fun MapScreen(ensureRunning: () -> Unit) {
         // ---- Thẻ điều khiển phía dưới ----
         Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
         if (tileKey.isNotBlank()) {
-            Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(
+                Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 STYLES.forEach { (id, label) ->
-                    FilterChip(selected = styleId == id, onClick = { styleId = id }, label = { Text(label, fontSize = 12.sp) })
+                    FilterChip(selected = styleId == id, onClick = { styleId = id }, label = { Text(label, fontSize = 12.sp, maxLines = 1) })
+                }
+                TextButton(onClick = { showDiag = !showDiag }) { Text(if (showDiag) "Ẩn chẩn đoán" else "Chẩn đoán", fontSize = 11.sp, maxLines = 1) }
+            }
+            if (showDiag && (mapInfo.isNotEmpty() || mapLog.isNotEmpty())) Card(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp)) {
+                Column(Modifier.padding(8.dp)) {
+                    if (mapInfo.isNotEmpty()) Text(mapInfo, fontSize = 10.sp, lineHeight = 12.sp, color = Color.LightGray)
+                    if (mapLog.isNotEmpty()) Text(mapLog, fontSize = 9.sp, lineHeight = 11.sp, color = Color(0xFFFF8A80))
                 }
             }
-            if (mapInfo.isNotEmpty()) Text(mapInfo, Modifier.padding(horizontal = 14.dp), fontSize = 10.sp, color = Color.DarkGray)
-            if (mapLog.isNotEmpty()) Text(mapLog, Modifier.padding(horizontal = 14.dp), fontSize = 9.sp, lineHeight = 11.sp, color = Color(0xFFB71C1C))
         }
         Card(Modifier.fillMaxWidth().padding(12.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -279,7 +291,7 @@ private fun VietMapView(
     onLog: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
-    val mapView = remember { MapLibre.getInstance(ctx); MapView(ctx) }
+    val mapView = remember { TileFix.install(); MapLibre.getInstance(ctx); MapView(ctx) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleReady by remember { mutableStateOf(false) }
     val longPress by rememberUpdatedState(onLongPress)
