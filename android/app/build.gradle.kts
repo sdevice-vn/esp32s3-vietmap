@@ -36,4 +36,5 @@ dependencies {
 
     // Bản đồ: MapLibre Native đọc style vector của VietMap (không cần SDK VietMap/JitPack). Route/Autocomplete/Place gọi REST trực tiếp.
     implementation("org.maplibre.gl:android-sdk:11.5.2")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")   // để chèn bộ giải nén tile (TileFix.kt)
 }
