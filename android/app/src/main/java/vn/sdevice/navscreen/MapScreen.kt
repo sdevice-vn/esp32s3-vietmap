@@ -23,7 +23,11 @@ import androidx.lifecycle.LifecycleEventObserver
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import android.os.Handler
+import android.os.Looper
 import org.maplibre.android.MapLibre
+import org.maplibre.android.log.Logger
+import org.maplibre.android.log.LoggerDefinition
 import org.maplibre.android.camera.CameraPosition
 import org.maplibre.android.camera.CameraUpdateFactory
 import org.maplibre.android.geometry.LatLng
@@ -46,11 +50,14 @@ private const val SRC_DEST = "nav-dest-src"
 private const val SRC_ME = "nav-me-src"
 
 /** Bản đồ nền theo Tile key: style "Street" của VietMap (tài liệu: maps.vietmap.vn/docs/map-api/tilemap). */
-private fun styleUrl(tileKey: String, id: String) =
-    if (tileKey.isBlank()) "" else "https://maps.vietmap.vn/maps/styles/$id/style.json?apikey=$tileKey"
+private fun styleUrl(tileKey: String, id: String) = when {
+    tileKey.isBlank() -> ""
+    id.startsWith("api-") -> "https://maps.vietmap.vn/api/maps/${id.removePrefix("api-")}/styles.json?apikey=$tileKey"   // style kiểu cũ
+    else -> "https://maps.vietmap.vn/maps/styles/$id/style.json?apikey=$tileKey"
+}
 
 /** Các kiểu nền của VietMap (tài liệu Tilemap): tm = Đường, lm = Sáng, dm = Tối, hm = Vệ tinh + nhãn. */
-private val STYLES = listOf("tm" to "Đường", "lm" to "Sáng", "dm" to "Tối", "hm" to "Vệ tinh")
+private val STYLES = listOf("tm" to "Đường", "lm" to "Sáng", "dm" to "Tối", "hm" to "Vệ tinh", "api-light" to "Cũ-sáng", "api-dark" to "Cũ-tối")
 
 private fun fmtDist(m: Int) = if (m < 1000) "$m m" else String.format("%.1f km", m / 1000.0)
 private fun fmtTime(sec: Int) = if (sec < 3600) "${(sec + 59) / 60} phút" else "${sec / 3600} giờ ${(sec % 3600 + 59) / 60} phút"
@@ -72,6 +79,7 @@ fun MapScreen(ensureRunning: () -> Unit) {
     var mapRef by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleId by rememberSaveable { mutableStateOf("tm") }
     var mapInfo by remember { mutableStateOf("") }
+    var mapLog by remember { mutableStateOf("") }
     var pending by remember { mutableStateOf<Place?>(null) }          // điểm đã chọn, chưa bấm "Chỉ đường"
     var query by remember { mutableStateOf("") }
     var suppressSearch by remember { mutableStateOf(false) }
@@ -117,6 +125,7 @@ fun MapScreen(ensureRunning: () -> Unit) {
             VietMapView(
                 styleUrl = styleUrl(tileKey, styleId),
                 onInfo = { mapInfo = it },
+                onLog = { mapLog = it },
                 route = route,
                 dest = destination?.pt ?: pending?.pt,
                 fix = fix,
@@ -182,6 +191,7 @@ fun MapScreen(ensureRunning: () -> Unit) {
                 }
             }
             if (mapInfo.isNotEmpty()) Text(mapInfo, Modifier.padding(horizontal = 14.dp), fontSize = 10.sp, color = Color.DarkGray)
+            if (mapLog.isNotEmpty()) Text(mapLog, Modifier.padding(horizontal = 14.dp), fontSize = 9.sp, lineHeight = 11.sp, color = Color(0xFFB71C1C))
         }
         Card(Modifier.fillMaxWidth().padding(12.dp)) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -266,12 +276,40 @@ private fun VietMapView(
     onMap: (MapLibreMap) -> Unit,
     onLongPress: (Pt) -> Unit,
     onInfo: (String) -> Unit,
+    onLog: (String) -> Unit,
 ) {
     val ctx = LocalContext.current
     val mapView = remember { MapLibre.getInstance(ctx); MapView(ctx) }
     var map by remember { mutableStateOf<MapLibreMap?>(null) }
     var styleReady by remember { mutableStateOf(false) }
     val longPress by rememberUpdatedState(onLongPress)
+    val logSink by rememberUpdatedState(onLog)
+    DisposableEffect(Unit) {
+        val main = Handler(Looper.getMainLooper())
+        val lines = ArrayDeque<String>()
+        fun add(level: String, tag: String, msg: String) {
+            val line = "$level/$tag: ${msg.replace('\n', ' ').take(120)}"
+            synchronized(lines) {
+                if (lines.lastOrNull() == line) return
+                lines.addLast(line); while (lines.size > 6) lines.removeFirst()
+                val text = lines.joinToString("\n")
+                main.post { logSink(text) }
+            }
+        }
+        Logger.setLoggerDefinition(object : LoggerDefinition {
+            override fun v(tag: String, msg: String) {}
+            override fun v(tag: String, msg: String, tr: Throwable?) {}
+            override fun d(tag: String, msg: String) {}
+            override fun d(tag: String, msg: String, tr: Throwable?) {}
+            override fun i(tag: String, msg: String) {}
+            override fun i(tag: String, msg: String, tr: Throwable?) {}
+            override fun w(tag: String, msg: String) { add("W", tag, msg) }
+            override fun w(tag: String, msg: String, tr: Throwable?) { add("W", tag, msg) }
+            override fun e(tag: String, msg: String) { add("E", tag, msg) }
+            override fun e(tag: String, msg: String, tr: Throwable?) { add("E", tag, msg) }
+        })
+        onDispose { }
+    }
 
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle, mapView) {
