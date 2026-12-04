@@ -179,6 +179,7 @@ fun MapScreen(ensureRunning: () -> Unit) {
                     dest == null && pend != null -> {
                         Text(pend.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(pend.address, fontSize = 12.sp, color = Color.Gray, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text("%.5f, %.5f".format(pend.pt.lat, pend.pt.lng), fontSize = 11.sp, color = Color.Gray)
                         VehicleChips(vehicle)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { pending = null }) { Text("Bỏ") }
@@ -190,6 +191,7 @@ fun MapScreen(ensureRunning: () -> Unit) {
                     }
                     dest != null -> {
                         Text(dest.name, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("%.5f, %.5f".format(dest.pt.lat, dest.pt.lng), fontSize = 11.sp, color = Color.Gray)
                         when (val s = status) {
                             NavStatus.Idle, NavStatus.Routing -> Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)

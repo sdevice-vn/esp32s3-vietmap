@@ -63,10 +63,13 @@ object VietMapApi {
 
     /** Lấy toạ độ của một gợi ý (Place v4). */
     suspend fun place(apiKey: String, refId: String): Place {
-        val o = try { JSONObject(get("$BASE/place/v4?apikey=${enc(apiKey)}&refid=${enc(refId)}")) } catch (e: ApiException) { throw e } catch (e: Exception) { throw ApiException("Phản hồi địa điểm không đọc được") }
-        if (!o.has("lat") || !o.has("lng")) throw ApiException("Địa điểm không có toạ độ")
+        val body = get("$BASE/place/v4?apikey=${enc(apiKey)}&refid=${enc(refId)}")
+        val o = try { JSONObject(body) } catch (e: Exception) { throw ApiException("Phản hồi địa điểm không đọc được: ${body.take(120)}") }
+        if (!o.has("lat") || !o.has("lng")) throw ApiException("Địa điểm không có toạ độ. Phản hồi: ${body.take(200)}")
+        val pt = Pt(o.optDouble("lat"), o.optDouble("lng"))
+        if (!Geo.inVietnam(pt)) throw ApiException("Toạ độ địa điểm (${pt.lat}, ${pt.lng}) nằm ngoài Việt Nam. Phản hồi: ${body.take(200)}")
         val name = o.optString("name").ifBlank { o.optString("display") }
-        return Place(name, o.optString("display"), Pt(o.optDouble("lat"), o.optDouble("lng")))
+        return Place(name, o.optString("display"), pt)
     }
 
     /** Tính đường (Route v4). [vehicle]: motorcycle | car. Số transaction = ⌊số điểm/5⌋+1. */
