@@ -20,14 +20,17 @@ object Simulator {
         try {
             while (true) {
                 for ((i, s) in segs.withIndex()) {
-                    var d = 600
+                    var d = 900
                     while (d > 0) {
                         val over = i % 2 == 0 && d < 250                       // đoạn chẵn: vượt tốc độ ở 250 m cuối
                         val v = if (over) s.limit + 8 else s.limit - 8 + (d / 35) % 4
-                        NavHub.turn = TurnInfo(s.t, d, s.street, s.angle)
+                        NavHub.turn = TurnInfo(if (d > Route.FAR_M) 0 else s.t, d, s.street, s.angle, s.t, "Đường Láng", i)
                         NavHub.sdkLimit = s.limit
                         NavHub.speedKmh = v
-                        NavHub.cameraM = if (i == 1 && d <= 500) d else 0      // camera trong đoạn thứ 2
+                        NavHub.cameraM = if ((i == 1 || i == 3) && d <= 500) d else 0      // camera ở đoạn 2 (phạt nguội) và đoạn 4 (bắn tốc độ)
+                        NavHub.cameraKind = if (i == 3) 2 else 1
+                        NavHub.remainM = d + (segs.size - 1 - i) * 900
+                        NavHub.remainSec = NavHub.remainM / 10
                         delay(1000)
                         d -= 35
                     }

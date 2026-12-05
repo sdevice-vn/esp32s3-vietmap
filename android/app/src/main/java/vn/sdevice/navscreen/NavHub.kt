@@ -32,6 +32,12 @@ object NavHub {
     val routeEpoch = MutableStateFlow(0)                // tăng lên để buộc tính lại đường (nút "Thử lại", lạc đường)
     val driveSim = MutableStateFlow(false)              // chạy thử: xe ảo chạy dọc tuyến đã tính (không cần ra đường)
 
+    val cameras = MutableStateFlow<List<Cam>>(emptyList())   // camera người dùng đặt/nhập (CameraStore)
+    val voice = MutableStateFlow(true)                       // đọc lời nhắc bằng giọng nói
+
+    @Volatile var cameraKind = 0                // 1 phạt nguội, 2 bắn tốc độ
+    @Volatile var remainM = -1
+    @Volatile var remainSec = -1
     @Volatile var turn = TurnInfo()
     @Volatile var cameraM = 0
     @Volatile var sdkLimit = 0                  // giới hạn do bản đồ/nguồn khác cung cấp, ưu tiên hơn giới hạn đặt tay
@@ -40,10 +46,15 @@ object NavHub {
     fun snapshot(): NavState {
         val t = turn
         val lim = if (sdkLimit > 0) sdkLimit else manualLimit.value
-        return NavState(t = t.t, d = t.d, s = t.s, a = t.a, v = speedKmh, l = lim, c = cameraM)
+        return NavState(t = t.t, d = t.d, s = t.s, a = t.a, v = speedKmh, l = lim, c = cameraM, u = t.u, r = t.r, k = if (cameraM > 0) cameraKind else 0, rm = remainM, rt = remainSec)
     }
 
     fun resetNav() {
-        turn = TurnInfo(); cameraM = 0; sdkLimit = 0; speedKmh = -1
+        clearRoute(); speedKmh = -1
+    }
+
+    /** Xoá mọi thứ thuộc về tuyến đang đi (không đụng tốc độ GPS). */
+    fun clearRoute() {
+        turn = TurnInfo(); cameraM = 0; cameraKind = 0; sdkLimit = 0; remainM = -1; remainSec = -1
     }
 }

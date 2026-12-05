@@ -1,6 +1,7 @@
 package vn.sdevice.navscreen
 
 import android.Manifest
+import android.content.ClipboardManager
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -30,6 +31,8 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        Settings.load(this)
+        CameraStore.load(this)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 Surface(Modifier.fillMaxSize()) { Root() }
@@ -110,8 +113,11 @@ private fun DeviceTab(running: Boolean, onToggle: () -> Unit) {
                 }
                 val turn = TURN_NAMES.getOrNull(st.t)
                 Text(if (turn == null) "Chưa có chỉ đường" else "$turn · ${st.d} m", fontSize = 18.sp)
-                if (st.s.isNotEmpty()) Text(st.s, fontSize = 16.sp)
-                if (st.c > 0) Text("Camera phạt nguội: ${st.c} m", fontSize = 16.sp, color = Color(0xFFF59E0B))
+                val next = TURN_NAMES.getOrNull(st.u)
+                if (st.t == 0 && next != null && st.u != 0) Text("Sắp tới: $next", fontSize = 14.sp)
+                if (st.s.isNotEmpty()) Text("→ ${st.s}", fontSize = 16.sp)
+                if (st.r.isNotEmpty()) Text("Đang đi: ${st.r}", fontSize = 13.sp, color = Color.Gray)
+                if (st.c > 0) Text(if (st.k == 2) "Camera bắn tốc độ: ${st.c} m" else "Camera phạt nguội: ${st.c} m", fontSize = 16.sp, color = Color(0xFFF59E0B))
             }
         }
 
@@ -131,6 +137,56 @@ private fun DeviceTab(running: Boolean, onToggle: () -> Unit) {
                 Text("Chạy thử các kiểu rẽ, vượt tốc độ, camera (không cần GPS)", fontSize = 12.sp, color = Color.Gray)
             }
             Switch(checked = simulating, onCheckedChange = { NavHub.simulating.value = it })
+        }
+
+        val voice by NavHub.voice.collectAsState()
+        val speechProblem by Speech.problem.collectAsState()
+        val cams by NavHub.cameras.collectAsState()
+        val scope0 = rememberCoroutineScope()
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Giọng nói", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Đọc điểm rẽ, tên đường, quá tốc độ, camera", fontSize = 12.sp, color = Color.Gray)
+                    }
+                    Switch(checked = voice, onCheckedChange = { Settings.setVoice(ctx, it) })
+                }
+                if (speechProblem.isNotEmpty()) Text(speechProblem, fontSize = 12.sp, color = Color(0xFFF59E0B))
+                OutlinedButton(onClick = {
+                    Speech.init(ctx)
+                    Speech.speak("Xin chào. Sau 200 mét, rẽ phải vào đường Nguyễn Trãi", true)
+                }, modifier = Modifier.fillMaxWidth()) { Text("Thử giọng nói") }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Camera giám sát", fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                Text("VietMap chưa công khai API camera/giới hạn tốc độ, nên app dùng danh sách của bạn: ${cams.size} camera. " +
+                    "Thêm bằng cách nhấn giữ trên bản đồ, hoặc dán văn bản mỗi dòng “vĩ độ, kinh độ, loại, giới hạn” (loại: phat hoặc toc) rồi bấm Nhập.", fontSize = 12.sp, color = Color.Gray)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val txt = ctx.getSystemService(ClipboardManager::class.java)?.primaryClip?.getItemAt(0)?.coerceToText(ctx)?.toString().orEmpty()
+                        val n = CameraStore.import(ctx, txt)
+                        Toast.makeText(ctx, if (n > 0) "Đã nhập $n camera" else "Không có dòng hợp lệ trong clipboard", Toast.LENGTH_SHORT).show()
+                    }, modifier = Modifier.weight(1f)) { Text("Nhập từ clipboard") }
+                    OutlinedButton(onClick = { CameraStore.clear(ctx) }, enabled = cams.isNotEmpty(), modifier = Modifier.weight(1f)) { Text("Xoá hết") }
+                }
+                var rdiag by remember { mutableStateOf("") }
+                var rbusy by remember { mutableStateOf(false) }
+                OutlinedButton(
+                    onClick = {
+                        rbusy = true; rdiag = "Đang gọi Route…"
+                        scope0.launch {
+                            rdiag = try { VietMapApi.diagnoseRoute(ApiKeys.apiKey(ctx), NavHub.fix.value?.pt, NavHub.vehicle.value) } catch (e: Exception) { "Lỗi: ${e.message}" }
+                            rbusy = false
+                        }
+                    },
+                    enabled = !rbusy, modifier = Modifier.fillMaxWidth(),
+                ) { Text("Dò dữ liệu chỉ dẫn VietMap (1 transaction)") }
+                if (rdiag.isNotEmpty()) Text(rdiag, fontSize = 11.sp, color = Color.Gray)
+            }
         }
 
         var apiKey by remember { mutableStateOf(ApiKeys.apiKey(ctx)) }

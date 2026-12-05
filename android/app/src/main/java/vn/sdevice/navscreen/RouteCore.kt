@@ -18,7 +18,7 @@ import kotlin.math.sqrt
 data class Pt(val lat: Double, val lng: Double)
 
 /** Một chỉ dẫn của Route v4. [start]/[end] là chỉ số điểm trong tuyến (trường `interval`); [sign] là mã hướng rẽ của VietMap. */
-data class Instr(val sign: Int, val street: String, val text: String, val start: Int, val end: Int, val dist: Double)
+data class Instr(val sign: Int, val street: String, val text: String, val start: Int, val end: Int, val dist: Double, val limit: Int = 0)
 
 /** Kết quả chiếu vị trí lên tuyến: đoạn [seg], quãng đường đã đi [along] (m), lệch khỏi tuyến [offM] (m). */
 data class Snap(val seg: Int, val along: Double, val offM: Double, val pt: Pt)
@@ -128,15 +128,41 @@ class Route(val pts: List<Pt>, val instr: List<Instr>, val distanceM: Double, va
         return if (Geo.dist(a, b) < 0.5) Geo.bearing(pointAt(max(0.0, along - 8)), a) else Geo.bearing(a, b)
     }
 
-    /** Chỉ dẫn kế tiếp phía trước vị trí [along]: khoảng cách tới điểm rẽ và mã t của firmware. Hết tuyến thì báo "đến nơi". */
+    /** Chiếu [p] lên toàn tuyến (không dùng cửa sổ gợi ý): dùng để đặt camera lên tuyến. */
+    fun project(p: Pt): Snap? = if (pts.size < 2) null else best(p, 0, pts.size - 2)
+
+    /** Mã kiểu rẽ của chỉ dẫn: ưu tiên đọc từ `text` (tiếng Việt/Anh), không đọc được thì theo `sign`. */
+    fun codeOf(i: Instr): Int = textToCode(i.text).let { if (it >= 0) it else signToCode(i.sign) }
+
+    /** Tên đường đang đi tại [along]: tên của chỉ dẫn gần nhất đã qua. */
+    fun roadAt(along: Double): String {
+        var name = ""
+        for (i in instr) { if (i.start in cum.indices && cum[i.start] <= along + 1) { if (i.street.isNotBlank()) name = i.street } else break }
+        return name
+    }
+
+    /** Giới hạn tốc độ (km/h) nếu Route API có trả kèm cho đoạn đang đi, 0 = không có. */
+    fun limitAt(along: Double): Int {
+        var lim = 0
+        for (i in instr) { if (i.start in cum.indices && cum[i.start] <= along + 1) lim = i.limit else break }
+        return lim
+    }
+
+    /**
+     * Chỉ dẫn kế tiếp phía trước vị trí [along]. Bỏ qua các chỉ dẫn "đi thẳng" (chỉ đổi tên đường): điểm rẽ thật mới là thứ cần báo.
+     * Khi điểm rẽ còn xa hơn [FAR_M] thì biểu tượng là "đi thẳng" (t = 0), kiểu rẽ thật nằm ở u.
+     */
     fun upcoming(along: Double): TurnInfo {
-        val k = instr.indexOfFirst { it.start in cum.indices && cum[it.start] > along + MIN_AHEAD_M }
-        if (k < 0) return TurnInfo(7, (lengthM - along).toInt().coerceAtLeast(0), "", 0)
+        val road = roadAt(along)
+        val k = instr.indexOfFirst { it.start in cum.indices && cum[it.start] > along + MIN_AHEAD_M && (codeOf(it) != 0 || it === instr.last()) }
+        if (k < 0) return TurnInfo(7, (lengthM - along).toInt().coerceAtLeast(0), "", 0, 7, road, -2)
         val ins = instr[k]
         val d = (cum[ins.start] - along).toInt().coerceAtLeast(0)
-        val code = signToCode(ins.sign)
-        val name = ins.street.ifBlank { ins.text }
-        return TurnInfo(code, d, name, if (code == 4) roundaboutAngle(ins) else 0)
+        val code = codeOf(ins)
+        val name = ins.street.ifBlank { "" }
+        val ang = if (code == 4) roundaboutAngle(ins) else 0
+        val icon = if (d > FAR_M) 0 else code
+        return TurnInfo(icon, d, name, ang, code, road, k)
     }
 
     /** Góc lối ra vòng xuyến suy ra từ hình học: hướng khi vào so với hướng sau khi ra (0 = thẳng, + = phải). */
@@ -151,6 +177,7 @@ class Route(val pts: List<Pt>, val instr: List<Instr>, val distanceM: Double, va
     companion object {
         const val ON_ROUTE_M = 40.0
         const val MIN_AHEAD_M = 3.0
+        const val FAR_M = 400
     }
 }
 
@@ -174,6 +201,32 @@ fun signToCode(sign: Int): Int = when (sign) {
     4 -> 7                   // đến nơi
     6 -> 4                   // vòng xuyến
     else -> 0                // 5 (điểm trung gian) và mã lạ: đi thẳng
+}
+
+/**
+ * Đọc kiểu rẽ từ câu chỉ dẫn của VietMap ("Rẽ trái vào Nguyễn Trãi", "Turn left onto ..."). Chỉ xét phần TRƯỚC chữ "vào/onto/on"
+ * để tên đường (vd. "Trái Phải") không làm sai. Trả -1 nếu không nhận ra -> dùng mã `sign`.
+ */
+fun textToCode(text: String): Int {
+    var t = text.trim().lowercase()
+    if (t.isEmpty()) return -1
+    for (sep in listOf(" vào ", " onto ", " on ", " tại ", " at ", " vào,", ",")) { val i = t.indexOf(sep); if (i > 0) { t = t.substring(0, i); break } }
+    fun has(vararg w: String) = w.any { t.contains(it) }
+    val left = has("trái", "left")
+    val right = has("phải", "right")
+    return when {
+        has("quay đầu", "u-turn", "u turn") -> 3
+        has("vòng xuyến", "vòng xoay", "roundabout", "rotary") -> 4
+        has("đến nơi", "đã đến", "đích", "arrive", "destination") -> 7
+        has("quặt", "gấp", "sharp") && left -> 8
+        has("quặt", "gấp", "sharp") && right -> 9
+        has("chếch", "nhẹ", "slight", "bear", "keep", "giữ") && left -> 5
+        has("chếch", "nhẹ", "slight", "bear", "keep", "giữ") && right -> 6
+        has("rẽ", "turn") && left -> 1
+        has("rẽ", "turn") && right -> 2
+        has("đi thẳng", "tiếp tục", "continue", "straight", "head") -> 0
+        else -> -1
+    }
 }
 
 class RouteException(msg: String) : Exception(msg)
@@ -203,8 +256,10 @@ fun parseRoute(body: String): Route {
         val iv = o.optJSONArray("interval")
         val s = iv?.optInt(0, 0) ?: 0
         val e = iv?.optInt(1, s) ?: s
+        // Giới hạn tốc độ: tài liệu Route v4 không nêu, nhưng nếu máy chủ trả kèm các khoá dưới đây thì dùng luôn.
+        val lim = listOf("speed_limit", "maxspeed", "max_speed", "speedLimit").firstNotNullOfOrNull { k -> o.optInt(k, 0).takeIf { it in 5..140 } } ?: 0
         list.add(Instr(o.optInt("sign", 0), o.optString("street_name", ""), o.optString("text", ""),
-            s.coerceIn(0, pts.size - 1), e.coerceIn(0, pts.size - 1), o.optDouble("distance", 0.0)))
+            s.coerceIn(0, pts.size - 1), e.coerceIn(0, pts.size - 1), o.optDouble("distance", 0.0), lim))
     }
     return Route(pts, list, p.optDouble("distance", 0.0), p.optLong("time", 0L))
 }

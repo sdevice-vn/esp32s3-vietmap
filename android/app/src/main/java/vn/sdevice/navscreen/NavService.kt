@@ -25,6 +25,7 @@ class NavService : Service() {
     private lateinit var ble: BleLink
     private lateinit var gps: GpsSource
     private lateinit var navigator: Navigator
+    private val guide = Guide()
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -38,6 +39,9 @@ class NavService : Service() {
         )
 
         NavHub.running.value = true
+        Settings.load(this)
+        CameraStore.load(this)
+        Speech.init(this)
         ble = BleLink(this, scope)
         gps = GpsSource(this)
         navigator = Navigator(this, scope)
@@ -47,6 +51,24 @@ class NavService : Service() {
 
         scope.launch { ble.link.collect { NavHub.link.value = it } }
         scope.launch { NavHub.simulating.collectLatest { on -> if (on) Simulator.run() } }
+        scope.launch {                                   // giọng nói: lời nhắc rẽ, quá tốc độ, camera
+            while (isActive) {
+                val st = NavHub.navStatus.value
+                val f = Frame(
+                    active = NavHub.simulating.value || st is NavStatus.Active || st == NavStatus.Arrived,
+                    offRoute = (st as? NavStatus.Active)?.offRoute == true,
+                    arrived = st == NavStatus.Arrived,
+                    turn = NavHub.turn,
+                    v = NavHub.speedKmh,
+                    limit = NavHub.snapshot().l,
+                    camM = NavHub.cameraM,
+                    camKind = NavHub.cameraKind,
+                )
+                val says = guide.update(f, SystemClock.elapsedRealtime())
+                if (NavHub.voice.value) says.forEach { Speech.speak(it.text, it.urgent) }
+                delay(300)
+            }
+        }
         scope.launch {                                   // gửi khi có thay đổi, hoặc ít nhất mỗi giây (nhịp tim để màn hình không tự ẩn)
             var last: NavState? = null
             var lastSend = 0L
@@ -74,6 +96,7 @@ class NavService : Service() {
         NavHub.link.value = BleLink.Link.IDLE
         NavHub.simulating.value = false
         navigator.reset()
+        Speech.shutdown()
         NavHub.resetNav()
         super.onDestroy()
     }

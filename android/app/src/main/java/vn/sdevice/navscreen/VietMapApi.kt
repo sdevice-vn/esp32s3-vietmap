@@ -82,6 +82,32 @@ object VietMapApi {
         try { return parseRoute(get(url)) } catch (e: RouteException) { throw ApiException(e.message ?: "Lỗi tuyến đường") }
     }
 
+    /** Gọi Route v4 và trả nguyên văn JSON (để kiểm tra các trường VietMap thực sự trả về). */
+    suspend fun routeRaw(apiKey: String, from: Pt, to: Pt, vehicle: String): String =
+        get("$BASE/route/v4?apikey=${enc(apiKey)}&point=${from.lat},${from.lng}&point=${to.lat},${to.lng}&vehicle=$vehicle&points_encoded=false")
+
+    /**
+     * Dò dữ liệu chỉ dẫn: liệt kê các khoá thực tế của Route v4 và từng cặp (sign, câu chỉ dẫn) của tuyến thử (TP.HCM, 2 điểm cách ~2 km).
+     * Dùng để (1) đối chiếu bảng `sign`, (2) xem Route có trả giới hạn tốc độ/camera hay không. Tốn 1 transaction Route.
+     */
+    suspend fun diagnoseRoute(apiKey: String, from: Pt?, vehicle: String): String {
+        if (apiKey.isBlank()) return "Chưa nhập API key"
+        val a = from ?: Pt(10.7769, 106.7009)
+        val b = Pt(a.lat + 0.014, a.lng + 0.010)
+        val body = routeRaw(apiKey, a, b, vehicle)
+        val root = JSONObject(body)
+        val p = root.optJSONArray("paths")?.optJSONObject(0) ?: return "Không có tuyến: ${body.take(200)}"
+        val out = StringBuilder("Khoá của tuyến: ${p.keys().asSequence().toList().joinToString()}")
+        val ia = p.optJSONArray("instructions") ?: return out.append("\nKhông có instructions").toString()
+        val first = ia.optJSONObject(0)
+        if (first != null) out.append("\nKhoá của chỉ dẫn: ${first.keys().asSequence().toList().joinToString()}")
+        for (i in 0 until minOf(ia.length(), 14)) {
+            val o = ia.getJSONObject(i)
+            out.append("\n#$i sign=${o.opt("sign")} → mã ${textToCode(o.optString("text")).let { if (it >= 0) "$it (từ chữ)" else "${signToCode(o.optInt("sign"))} (từ sign)" }} | ${o.optString("text").take(60)} | ${o.optString("street_name").take(24)}")
+        }
+        return out.toString()
+    }
+
     private class Probe(val code: Int, val bytes: ByteArray, val type: String = "", val enc: String = "")
 
     private suspend fun probe(url: String): Probe = withContext(Dispatchers.IO) {
@@ -129,6 +155,16 @@ object VietMapApi {
             val g = probe(glyphs.replace("{fontstack}", enc(font)).replace("{range}", "0-255"))
             out.append("\nFont '$font' 0-255: HTTP ${g.code}, ${g.bytes.size} byte")
         } else out.append("\nFont: glyphs=${glyphs.isNotBlank()} font=$font")
+
+        // lớp dữ liệu liên quan tới camera / tốc độ / biển báo trong style
+        val kw = Regex("camera|speed|limit|sign|traffic|toc_do|tốc|biển", RegexOption.IGNORE_CASE)
+        val hits = LinkedHashSet<String>()
+        if (layers != null) for (i in 0 until layers.length()) {
+            val l = layers.getJSONObject(i)
+            val id = l.optString("id"); val sl = l.optString("source-layer")
+            if (kw.containsMatchIn(id) || kw.containsMatchIn(sl)) hits.add(if (sl.isNotBlank()) "$id [$sl]" else id)
+        }
+        out.append("\nLớp liên quan camera/tốc độ/biển báo: ").append(if (hits.isEmpty()) "không có" else hits.take(12).joinToString("; "))
 
         // nguồn vector
         val sources = sj.optJSONObject("sources") ?: return out.append("\nStyle không có sources").toString()

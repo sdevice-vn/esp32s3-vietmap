@@ -47,7 +47,7 @@ class Navigator(private val ctx: Context, private val scope: CoroutineScope) {
         NavHub.deskOrigin.value = null
         NavHub.route.value = null
         NavHub.navStatus.value = NavStatus.Idle
-        NavHub.turn = TurnInfo()
+        NavHub.clearRoute()
         NavHub.driveSim.value = false
     }
 
@@ -96,14 +96,40 @@ class Navigator(private val ctx: Context, private val scope: CoroutineScope) {
         offCount = 0
         hintSeg = sn.seg
         if (r.lengthM - sn.along < ARRIVE_M) {
-            NavHub.turn = TurnInfo(7, 0, dest.name, 0)
+            NavHub.turn = TurnInfo(7, 0, dest.name, 0, 7, "", -2)
+            NavHub.cameraM = 0; NavHub.cameraKind = 0
+            NavHub.remainM = 0; NavHub.remainSec = 0
             NavHub.navStatus.value = NavStatus.Arrived
         } else publish(r, sn.along, offRoute = false)
     }
 
+    private var rc: RouteCams? = null
+
+    private fun camsFor(r: Route): RouteCams {
+        val c = NavHub.cameras.value
+        val cur = rc
+        if (cur != null && cur.route === r && cur.src === c) return cur
+        return RouteCams(r, c).also { rc = it }
+    }
+
     private fun publish(r: Route, along: Double, offRoute: Boolean) {
         NavHub.turn = r.upcoming(along)
-        NavHub.navStatus.value = remaining(r, along, offRoute)
+        val st = remaining(r, along, offRoute)
+        NavHub.navStatus.value = st
+        NavHub.remainM = st.remainingM
+        NavHub.remainSec = st.remainingSec
+
+        // Camera phía trước trên tuyến (nếu có trong danh sách của người dùng); camera tốc độ có giới hạn thì áp giới hạn đó khi tới gần
+        val nc = camsFor(r).next(along)
+        val dc = if (nc != null) nc.first - along else Double.MAX_VALUE
+        if (nc != null && dc <= CAM_RANGE_M) { NavHub.cameraM = dc.toInt().coerceAtLeast(1); NavHub.cameraKind = nc.second.kind }
+        else { NavHub.cameraM = 0; NavHub.cameraKind = 0 }
+        val routeLimit = r.limitAt(along)
+        NavHub.sdkLimit = when {
+            routeLimit > 0 -> routeLimit
+            nc != null && dc <= 300 && nc.second.limit > 0 -> nc.second.limit
+            else -> 0
+        }
     }
 
     private fun remaining(r: Route, along: Double, offRoute: Boolean): NavStatus.Active {
@@ -134,6 +160,7 @@ class Navigator(private val ctx: Context, private val scope: CoroutineScope) {
 
     private companion object {
         const val ARRIVE_M = 20.0
+        const val CAM_RANGE_M = 1000.0
         const val SIM_KMH = 50
     }
 }

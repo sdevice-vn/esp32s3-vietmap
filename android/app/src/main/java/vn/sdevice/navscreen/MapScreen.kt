@@ -50,6 +50,7 @@ import com.mapbox.geojson.Point
 private const val SRC_ROUTE = "nav-route-src"
 private const val SRC_DEST = "nav-dest-src"
 private const val SRC_ME = "nav-me-src"
+private const val SRC_CAM = "nav-cam-src"
 
 /** Bản đồ nền theo Tile key: style "Street" của VietMap (tài liệu: maps.vietmap.vn/docs/map-api/tilemap). */
 private fun styleUrl(tileKey: String, id: String) = when {
@@ -72,6 +73,7 @@ fun MapScreen(ensureRunning: () -> Unit) {
 
     val fix by NavHub.fix.collectAsState()
     val route by NavHub.route.collectAsState()
+    val cams by NavHub.cameras.collectAsState()
     val destination by NavHub.destination.collectAsState()
     val status by NavHub.navStatus.collectAsState()
     val vehicle by NavHub.vehicle.collectAsState()
@@ -83,6 +85,8 @@ fun MapScreen(ensureRunning: () -> Unit) {
     var mapInfo by remember { mutableStateOf("") }
     var mapLog by remember { mutableStateOf("") }
     var showDiag by rememberSaveable { mutableStateOf(false) }
+    var camDialog by remember { mutableStateOf(false) }
+    var camLimit by remember { mutableStateOf("60") }
     var pending by remember { mutableStateOf<Place?>(null) }          // điểm đã chọn, chưa bấm "Chỉ đường"
     var query by remember { mutableStateOf("") }
     var suppressSearch by remember { mutableStateOf(false) }
@@ -117,6 +121,24 @@ fun MapScreen(ensureRunning: () -> Unit) {
         mapRef?.animateCamera(CameraUpdateFactory.newLatLngZoom(LatLng(p.pt.lat, p.pt.lng), 16.0), 600)
     }
 
+    val pendForCam = pending
+    if (camDialog && pendForCam != null) AlertDialog(
+        onDismissRequest = { camDialog = false },
+        title = { Text("Camera bắn tốc độ") },
+        text = {
+            OutlinedTextField(value = camLimit, onValueChange = { camLimit = it.filter(Char::isDigit).take(3) },
+                label = { Text("Giới hạn tốc độ tại camera (km/h)") }, singleLine = true)
+        },
+        confirmButton = {
+            TextButton(onClick = {
+                CameraStore.add(ctx, Cam(pendForCam.pt, 2, camLimit.toIntOrNull()?.takeIf { it in 5..140 } ?: 0))
+                camDialog = false; pending = null
+                Toast.makeText(ctx, "Đã thêm camera tốc độ", Toast.LENGTH_SHORT).show()
+            }) { Text("Thêm") }
+        },
+        dismissButton = { TextButton(onClick = { camDialog = false }) { Text("Huỷ") } },
+    )
+
     Box(Modifier.fillMaxSize()) {
         if (tileKey.isBlank()) {
             Column(Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.Center) {
@@ -130,6 +152,7 @@ fun MapScreen(ensureRunning: () -> Unit) {
                 onInfo = { mapInfo = it },
                 onLog = { mapLog = it },
                 route = route,
+                cams = cams,
                 dest = destination?.pt ?: pending?.pt,
                 fix = fix,
                 follow = status is NavStatus.Active,
@@ -220,6 +243,13 @@ fun MapScreen(ensureRunning: () -> Unit) {
                         Text("%.5f, %.5f".format(pend.pt.lat, pend.pt.lng), fontSize = 11.sp, color = Color.Gray)
                         VehicleChips(vehicle)
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            OutlinedButton(onClick = {
+                                CameraStore.add(ctx, Cam(pend.pt, 1)); pending = null
+                                Toast.makeText(ctx, "Đã thêm camera phạt nguội", Toast.LENGTH_SHORT).show()
+                            }) { Text("+ Camera phạt nguội", fontSize = 12.sp) }
+                            OutlinedButton(onClick = { camDialog = true }) { Text("+ Camera tốc độ", fontSize = 12.sp) }
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             OutlinedButton(onClick = { pending = null }) { Text("Bỏ") }
                             Button(onClick = {
                                 if (apiKey.isBlank()) Toast.makeText(ctx, "Cần nhập API key trước", Toast.LENGTH_LONG).show()
@@ -282,6 +312,7 @@ private fun VehicleChips(vehicle: String) {
 private fun VietMapView(
     styleUrl: String,
     route: Route?,
+    cams: List<Cam>,
     dest: Pt?,
     fix: Fix?,
     follow: Boolean,
@@ -368,12 +399,16 @@ private fun VietMapView(
             style.addSource(GeoJsonSource(SRC_ROUTE, FeatureCollection.fromFeatures(emptyList<Feature>())))
             style.addSource(GeoJsonSource(SRC_DEST, FeatureCollection.fromFeatures(emptyList<Feature>())))
             style.addSource(GeoJsonSource(SRC_ME, FeatureCollection.fromFeatures(emptyList<Feature>())))
+            style.addSource(GeoJsonSource(SRC_CAM, FeatureCollection.fromFeatures(emptyList<Feature>())))
             style.addLayer(LineLayer("nav-route-casing", SRC_ROUTE).withProperties(
                 PropertyFactory.lineColor("#0D47A1"), PropertyFactory.lineWidth(9f),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)))
             style.addLayer(LineLayer("nav-route-line", SRC_ROUTE).withProperties(
                 PropertyFactory.lineColor("#2979FF"), PropertyFactory.lineWidth(6f),
                 PropertyFactory.lineCap(Property.LINE_CAP_ROUND), PropertyFactory.lineJoin(Property.LINE_JOIN_ROUND)))
+            style.addLayer(CircleLayer("nav-cam", SRC_CAM).withProperties(
+                PropertyFactory.circleRadius(7f), PropertyFactory.circleColor("#F59E0B"),
+                PropertyFactory.circleStrokeColor("#7C2D12"), PropertyFactory.circleStrokeWidth(2.5f)))
             style.addLayer(CircleLayer("nav-dest", SRC_DEST).withProperties(
                 PropertyFactory.circleRadius(9f), PropertyFactory.circleColor("#E53935"),
                 PropertyFactory.circleStrokeColor("#FFFFFF"), PropertyFactory.circleStrokeWidth(3f)))
@@ -396,6 +431,13 @@ private fun VietMapView(
             val b = LatLngBounds.Builder().includes(route.pts.map { LatLng(it.lat, it.lng) }).build()
             m.animateCamera(CameraUpdateFactory.newLatLngBounds(b, 140), 800)
         }
+    }
+
+    LaunchedEffect(styleReady, cams) {
+        val m = map ?: return@LaunchedEffect
+        if (!styleReady) return@LaunchedEffect
+        val src = m.style?.getSourceAs<GeoJsonSource>(SRC_CAM) ?: return@LaunchedEffect
+        src.setGeoJson(FeatureCollection.fromFeatures(cams.map { Feature.fromGeometry(Point.fromLngLat(it.pt.lng, it.pt.lat)) }))
     }
 
     LaunchedEffect(styleReady, dest) {
