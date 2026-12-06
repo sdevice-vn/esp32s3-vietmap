@@ -7,7 +7,11 @@ import android.media.AudioManager
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.File
 import java.util.Locale
+import java.util.concurrent.ConcurrentHashMap
 
 /** Đọc lời nhắc bằng giọng tiếng Việt của điện thoại (TextToSpeech), phát qua loa/tai nghe/Bluetooth xe như app chỉ đường. */
 object Speech {
@@ -20,6 +24,7 @@ object Speech {
     private var focus: AudioFocusRequest? = null
     private val pending = ArrayList<Pair<String, Boolean>>()
     private var seq = 0
+    private val synthWait = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
 
     fun init(ctx: Context) {
         if (tts != null) return
@@ -37,8 +42,8 @@ object Speech {
                 .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
             t.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                 override fun onStart(utteranceId: String?) {}
-                override fun onDone(utteranceId: String?) { release() }
-                @Deprecated("Cần cho Android cũ") override fun onError(utteranceId: String?) { release() }
+                override fun onDone(utteranceId: String?) { utteranceId?.let { synthWait.remove(it)?.complete(true) }; release() }
+                @Deprecated("Cần cho Android cũ") override fun onError(utteranceId: String?) { utteranceId?.let { synthWait.remove(it)?.complete(false) }; release() }
             })
             ready = true
             synchronized(pending) { pending.forEach { (s, u) -> say(s, u) }; pending.clear() }
@@ -49,6 +54,22 @@ object Speech {
     fun speak(text: String, urgent: Boolean) {
         if (!ready) { synchronized(pending) { if (pending.size < 3) pending.add(text to urgent) }; return }
         say(text, urgent)
+    }
+
+    /** Tổng hợp [text] thành tệp WAV (không phát ra loa điện thoại). null nếu chưa có giọng/lỗi/quá thời gian. */
+    suspend fun synth(ctx: Context, text: String): ByteArray? {
+        val t = tts ?: return null
+        if (!ready || problem.value.isNotEmpty()) return null
+        val id = "syn${seq++}"
+        val f = File(ctx.applicationContext.cacheDir, "$id.wav")
+        val done = CompletableDeferred<Boolean>()
+        synthWait[id] = done
+        if (t.synthesizeToFile(text, null, f, id) != TextToSpeech.SUCCESS) { synthWait.remove(id); return null }
+        val ok = withTimeoutOrNull(6000) { done.await() } ?: false
+        synthWait.remove(id)
+        val bytes = if (ok && f.exists()) f.readBytes() else null
+        f.delete()
+        return bytes
     }
 
     private fun say(text: String, urgent: Boolean) {

@@ -34,7 +34,12 @@ object NavHub {
 
     val cameras = MutableStateFlow<List<Cam>>(emptyList())   // camera người dùng đặt/nhập (CameraStore)
     val voice = MutableStateFlow(true)                       // đọc lời nhắc bằng giọng nói
+    val voiceRoute = MutableStateFlow(1)                     // nơi phát: 0 điện thoại, 1 màn hình ESP32, 2 cả hai
+    val espVolume = MutableStateFlow(85)                     // âm lượng loa màn hình 0..100
+    val espAudio = MutableStateFlow(false)                   // màn hình đang kết nối và hỗ trợ nhận giọng nói
+    val voiceStatus = MutableStateFlow("")                   // trạng thái/lỗi phát giọng nói ra màn hình
 
+    @Volatile var espVoice: EspVoice? = null    // do NavService tạo, để tab Màn hình thử giọng
     @Volatile var cameraKind = 0                // 1 phạt nguội, 2 bắn tốc độ
     @Volatile var remainM = -1
     @Volatile var remainSec = -1

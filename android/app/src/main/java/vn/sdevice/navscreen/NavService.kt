@@ -16,6 +16,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
@@ -25,6 +26,7 @@ class NavService : Service() {
     private lateinit var ble: BleLink
     private lateinit var gps: GpsSource
     private lateinit var navigator: Navigator
+    private lateinit var espVoice: EspVoice
     private val guide = Guide()
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -45,11 +47,20 @@ class NavService : Service() {
         ble = BleLink(this, scope)
         gps = GpsSource(this)
         navigator = Navigator(this, scope)
+        espVoice = EspVoice(this, scope, ble)
+        espVoice.start()
+        NavHub.espVoice = espVoice
         ble.start()
         gps.start()
         navigator.start()
 
         scope.launch { ble.link.collect { NavHub.link.value = it } }
+        scope.launch { ble.audioReady.collect { NavHub.espAudio.value = it } }
+        scope.launch {                                   // đặt âm lượng loa màn hình khi kết nối và khi người dùng kéo thanh trượt
+            NavHub.espVolume.combine(ble.link) { v, l -> if (l == BleLink.Link.CONNECTED) v else -1 }.collectLatest { v ->
+                if (v >= 0) { delay(300); ble.send("{\"vol\":$v}\n".toByteArray()) }
+            }
+        }
         scope.launch { NavHub.simulating.collectLatest { on -> if (on) Simulator.run() } }
         scope.launch {                                   // giọng nói: lời nhắc rẽ, quá tốc độ, camera
             while (isActive) {
@@ -65,7 +76,12 @@ class NavService : Service() {
                     camKind = NavHub.cameraKind,
                 )
                 val says = guide.update(f, SystemClock.elapsedRealtime())
-                if (NavHub.voice.value) says.forEach { Speech.speak(it.text, it.urgent) }
+                if (NavHub.voice.value) says.forEach { sy ->
+                    val route = NavHub.voiceRoute.value
+                    val toEsp = route != 0 && NavHub.espAudio.value
+                    if (toEsp) espVoice.say(sy)
+                    if (route != 1 || !toEsp) Speech.speak(sy.text, sy.urgent)   // điện thoại: khi chọn, chọn "cả hai", hoặc màn hình không nhận được giọng
+                }
                 delay(300)
             }
         }
@@ -97,6 +113,7 @@ class NavService : Service() {
         NavHub.simulating.value = false
         navigator.reset()
         Speech.shutdown()
+        NavHub.espVoice = null
         NavHub.resetNav()
         super.onDestroy()
     }

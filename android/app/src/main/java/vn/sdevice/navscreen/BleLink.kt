@@ -21,14 +21,19 @@ class BleLink(private val ctx: Context, private val scope: CoroutineScope) {
     companion object {
         val SERVICE: UUID = UUID.fromString("5c1a0001-6d8f-4b6e-9a3c-7f2d1e0b4a10")
         val CHAR: UUID = UUID.fromString("5c1a0002-6d8f-4b6e-9a3c-7f2d1e0b4a10")
+        val AUDIO: UUID = UUID.fromString("5c1a0003-6d8f-4b6e-9a3c-7f2d1e0b4a10")
         const val DEVICE_NAME = "NavScreen"
     }
 
     val link = MutableStateFlow(Link.IDLE)
+    /** Firmware có characteristic giọng nói (bản firmware cũ thì không). */
+    val audioReady = MutableStateFlow(false)
 
     private val adapter: BluetoothAdapter? = ctx.getSystemService(BluetoothManager::class.java)?.adapter
     private var gatt: BluetoothGatt? = null
     private var ch: BluetoothGattCharacteristic? = null
+    private var audioCh: BluetoothGattCharacteristic? = null
+    private val ioLock = Any()
     @Volatile private var mtu = 23
     @Volatile private var running = false
     private var scanning = false
@@ -43,7 +48,8 @@ class BleLink(private val ctx: Context, private val scope: CoroutineScope) {
         running = false
         stopScan()
         gatt?.let { it.disconnect(); it.close() }
-        gatt = null; ch = null
+        gatt = null; ch = null; audioCh = null
+        audioReady.value = false
         link.value = Link.IDLE
     }
 
@@ -95,7 +101,8 @@ class BleLink(private val ctx: Context, private val scope: CoroutineScope) {
                 if (!g.requestMtu(185)) g.discoverServices()
             } else {
                 g.close()
-                if (gatt === g) { gatt = null; ch = null }
+                if (gatt === g) { gatt = null; ch = null; audioCh = null }
+                audioReady.value = false
                 link.value = Link.IDLE
                 retryLater()
             }
@@ -107,9 +114,12 @@ class BleLink(private val ctx: Context, private val scope: CoroutineScope) {
         }
 
         override fun onServicesDiscovered(g: BluetoothGatt, status: Int) {
-            val c = g.getService(SERVICE)?.getCharacteristic(CHAR)
+            val svc = g.getService(SERVICE)
+            val c = svc?.getCharacteristic(CHAR)
             if (status == BluetoothGatt.GATT_SUCCESS && c != null) {
                 ch = c
+                audioCh = svc.getCharacteristic(AUDIO)
+                audioReady.value = audioCh != null
                 link.value = Link.CONNECTED
             } else {
                 g.disconnect()   // không đúng thiết bị / thiếu characteristic
@@ -127,7 +137,7 @@ class BleLink(private val ctx: Context, private val scope: CoroutineScope) {
             val part = line.copyOfRange(off, end)
             var ok = false
             for (i in 0 until 20) {                  // stack BLE đầy bộ đệm thì thử lại sau 10 ms
-                if (write(part)) { ok = true; break }
+                if (writeTo(ch, part)) { ok = true; break }
                 delay(10)
             }
             if (!ok) return@withLock false
@@ -137,13 +147,29 @@ class BleLink(private val ctx: Context, private val scope: CoroutineScope) {
         true
     }
 
-    private fun write(data: ByteArray): Boolean {
+    /** Số byte tối đa của một lần ghi (MTU - 3). */
+    val payload: Int get() = (mtu - 3).coerceAtLeast(20)
+
+    /** Ghi một gói âm thanh (không qua khoá của JSON để lời nói không làm đứng gói chỉ đường). false nếu chưa sẵn sàng hoặc ghi lỗi. */
+    suspend fun sendAudio(data: ByteArray): Boolean {
+        val c = audioCh ?: return false
+        for (i in 0 until 30) {
+            if (link.value != Link.CONNECTED) return false
+            if (writeTo(c, data)) return true
+            delay(8)
+        }
+        return false
+    }
+
+    private fun writeTo(c: BluetoothGattCharacteristic?, data: ByteArray): Boolean {
         val g = gatt ?: return false
-        val c = ch ?: return false
-        return if (Build.VERSION.SDK_INT >= 33) {
-            g.writeCharacteristic(c, data, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == BluetoothStatusCodes.SUCCESS
-        } else {
-            writeLegacy(g, c, data)
+        c ?: return false
+        synchronized(ioLock) {
+            return if (Build.VERSION.SDK_INT >= 33) {
+                g.writeCharacteristic(c, data, BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE) == BluetoothStatusCodes.SUCCESS
+            } else {
+                writeLegacy(g, c, data)
+            }
         }
     }
 

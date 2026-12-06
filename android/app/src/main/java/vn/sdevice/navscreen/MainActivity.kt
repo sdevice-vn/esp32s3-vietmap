@@ -153,9 +153,36 @@ private fun DeviceTab(running: Boolean, onToggle: () -> Unit) {
                     Switch(checked = voice, onCheckedChange = { Settings.setVoice(ctx, it) })
                 }
                 if (speechProblem.isNotEmpty()) Text(speechProblem, fontSize = 12.sp, color = Color(0xFFF59E0B))
+                val route by NavHub.voiceRoute.collectAsState()
+                val espAudio by NavHub.espAudio.collectAsState()
+                val link by NavHub.link.collectAsState()
+                val vstat by NavHub.voiceStatus.collectAsState()
+                val vol by NavHub.espVolume.collectAsState()
+                Text("Phát giọng nói ra", fontSize = 13.sp, color = Color.Gray)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(1 to "Màn hình ESP32", 0 to "Điện thoại", 2 to "Cả hai").forEach { (id, label) ->
+                        FilterChip(selected = route == id, onClick = { Settings.setRoute(ctx, id) }, label = { Text(label, fontSize = 12.sp, maxLines = 1) })
+                    }
+                }
+                Text(
+                    when {
+                        route == 0 -> "Giọng nói phát trên điện thoại"
+                        link != BleLink.Link.CONNECTED -> "Chưa kết nối màn hình, tạm phát trên điện thoại"
+                        !espAudio -> "Firmware màn hình chưa hỗ trợ giọng nói (cần nạp bản mới), tạm phát trên điện thoại"
+                        else -> "Màn hình đã sẵn sàng nhận giọng nói"
+                    }, fontSize = 12.sp, color = if (route != 0 && link == BleLink.Link.CONNECTED && espAudio) Color(0xFF22C55E) else Color(0xFFF59E0B),
+                )
+                if (vstat.isNotEmpty()) Text(vstat, fontSize = 12.sp, color = Color(0xFFEF4444))
+                if (route != 0) {
+                    Text("Âm lượng loa màn hình: $vol%", fontSize = 13.sp, color = Color.Gray)
+                    Slider(value = vol.toFloat(), onValueChange = { Settings.setVolume(ctx, it.toInt()) }, valueRange = 0f..100f)
+                }
                 OutlinedButton(onClick = {
                     Speech.init(ctx)
-                    Speech.speak("Xin chào. Sau 200 mét, rẽ phải vào đường Nguyễn Trãi", true)
+                    val msg = "Xin chào. Sau 200 mét, rẽ phải vào đường Nguyễn Trãi"
+                    val toEsp = NavHub.voiceRoute.value != 0 && NavHub.espAudio.value
+                    if (toEsp) NavHub.espVoice?.say(Say(msg, true))
+                    if (NavHub.voiceRoute.value != 1 || !toEsp) Speech.speak(msg, true)
                 }, modifier = Modifier.fillMaxWidth()) { Text("Thử giọng nói") }
             }
         }
